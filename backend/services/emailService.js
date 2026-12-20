@@ -1,0 +1,372 @@
+import dotenv from "dotenv";
+import QRCode from "qrcode";
+
+dotenv.config();
+
+/**
+ * Generates an attendance QR code as base64 string
+ */
+export const generateQrDataUrl = async (content) => {
+    try {
+        const qrDataUrl = await QRCode.toDataURL(content, {
+            width: 320,
+            margin: 2,
+            color: {
+                dark: "#0F172A",
+                light: "#FFFFFF",
+            },
+            errorCorrectionLevel: "H",
+        });
+        return qrDataUrl;
+    } catch (err) {
+        console.error("Failed to generate QR Code:", err.message);
+        return null;
+    }
+};
+
+/**
+ * Constructs a modern, mobile-friendly HTML email for EVOLVEX
+ */
+const buildEmailHtml = ({ name, isAcmMember, qrDataUrl }) => {
+    const bannerUrl = (
+        process.env.EMAIL_HEADER_IMAGE_URL ||
+        "https://res.cloudinary.com/cc4mb4xr/image/upload/v1791143182/Neon_EvovleX_ACM_Tech_Banner.png"
+    ).trim();
+
+    const qrSectionHtml = !isAcmMember && qrDataUrl ? `
+        <!-- REGISTRATION QR CODE SECTION -->
+        <p style="margin: 22px 0 8px; font-weight: 700; color: #0f172a; font-size: 15px;">
+            Your Registration QR Code 📲
+        </p>
+
+        <div style="text-align: center; margin: 18px 0 22px;">
+            <div style="background: #ffffff; padding: 12px; display: inline-block; border-radius: 12px; border: 1.5px solid #cbd5e1;">
+                <img
+                    src="cid:attendance-qr.png"
+                    alt="Your Registration QR Code"
+                    width="220"
+                    height="220"
+                    style="display: block; margin: 0 auto; max-width: 100%; height: auto;"
+                />
+            </div>
+            <p style="margin: 8px 0 0; font-size: 12px; color: #64748b;">
+                Please keep your QR code handy for event entry.
+            </p>
+        </div>
+
+        <p style="margin: 12px 0 18px; font-size: 14.5px; color: #334155; line-height: 1.7;">
+            Please keep your QR code handy and present it at the registration desk for event entry.
+        </p>
+    ` : "";
+
+    return `
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>EVOLVEX Registration Successful</title>
+</head>
+
+<body style="margin: 0; padding: 24px 12px; background-color: #f1f5f9; font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif; color: #1e293b; -webkit-font-smoothing: antialiased;">
+
+    <table role="presentation" width="100%" border="0" cellspacing="0" cellpadding="0" style="width: 100%; margin: 0; padding: 0;">
+        <tr>
+            <td align="center" style="padding: 6px 0 24px;">
+
+                <!-- MAIN EMAIL CARD -->
+                <table role="presentation" border="0" cellspacing="0" cellpadding="0"
+                    style="width: 100%; max-width: 600px; background-color: #ffffff; border: 1.5px solid #cbd5e1; border-radius: 16px; overflow: hidden; box-shadow: 0 4px 20px rgba(15, 23, 42, 0.05); margin: 0 auto; text-align: left;">
+
+                    <!-- HEADER BANNER -->
+                    <tr>
+                        <td style="padding: 0; margin: 0; line-height: 0; font-size: 0; background-color: #0b0f19;">
+                            <img
+                                src="${bannerUrl}"
+                                alt="EVOLVEX - Evolve the Ordinary | SRKR ACM Student Chapter"
+                                width="600"
+                                style="width: 100%; max-width: 600px; height: auto; display: block; border: 0; margin: 0;"
+                            />
+                        </td>
+                    </tr>
+
+                    <!-- EMAIL CONTENT -->
+                    <tr>
+                        <td style="padding: 28px 24px 30px; font-size: 15px; line-height: 1.7; color: #334155;">
+
+                            <p style="margin: 0 0 14px; font-size: 15.5px; color: #0f172a; font-weight: 700;">
+                                Dear ${name},
+                            </p>
+
+                            <p style="margin: 0 0 14px; font-size: 15px; color: #334155; line-height: 1.7;">
+                                Congratulations! 🎉 Your registration for
+                                <strong>EVOLVEX – Evolve the Ordinary</strong>
+                                has been successfully confirmed.
+                            </p>
+
+                            <p style="margin: 0 0 20px; font-size: 15px; color: #334155; line-height: 1.7;">
+                                Get ready for an engaging technical experience designed to explore the potential of AI, enhance your learning approaches, and foster innovative thinking.
+                            </p>
+
+                            <!-- EVENT SCHEDULE -->
+                            <p style="margin: 22px 0 10px; font-size: 15px; font-weight: 700; color: #0f172a;">
+                                Event Schedule
+                            </p>
+
+                            <table role="presentation" width="100%" cellspacing="0" cellpadding="0"
+                                style="background-color: #f8fafc; border: 1px solid #e2e8f0; border-radius: 10px; margin-bottom: 20px;">
+                                <tr>
+                                    <td style="padding: 14px 16px; font-size: 14.5px; line-height: 2; color: #334155;">
+                                        📅 <strong>Date:</strong> 23rd December 2026<br>
+                                        ⏰ <strong>Time:</strong> 9:00 AM – 4:30 PM<br>
+                                        📍 <strong>Venue:</strong> CSE Mini Auditorium
+                                    </td>
+                                </tr>
+                            </table>
+
+                            <!-- DYNAMIC QR CODE (NON-ACM ONLY) -->
+                            ${qrSectionHtml}
+
+                            <!-- CLOSING MESSAGE -->
+                            <p style="margin: 22px 0 18px; font-size: 15px; color: #334155; line-height: 1.7;">
+                                We look forward to welcoming you to <strong>EVOLVEX!</strong>
+                                We hope this experience marks a meaningful step in your technical and academic journey.
+                            </p>
+
+                            <p style="margin: 22px 0 4px; font-size: 14.5px; color: #334155;">
+                                Warm regards,
+                            </p>
+
+                            <p style="margin: 0 0 20px; font-size: 15px; font-weight: 700; color: #0f172a;">
+                                Team ACM
+                            </p>
+
+                            <!-- FOOTER -->
+                            <div style="margin-top: 24px; padding-top: 16px; border-top: 1px solid #e2e8f0; font-size: 13px; color: #64748b; line-height: 1.6;">
+                                <p style="margin: 0 0 4px; font-weight: 700; color: #0f172a;">
+                                    SRKR ACM Student Chapter
+                                </p>
+                                <p style="margin: 0; color: #64748b;">
+                                    Department of Computer Science &amp; Engineering
+                                    &bull; SRKR Engineering College
+                                </p>
+                            </div>
+
+                        </td>
+                    </tr>
+                </table>
+
+            </td>
+        </tr>
+    </table>
+
+</body>
+</html>
+    `;
+};
+
+/**
+ * Returns configured Brevo accounts in priority order (Primary -> Backup _1)
+ */
+const getBrevoAccounts = () => {
+    const accounts = [];
+
+    const primaryKey = (process.env.BREVO_API_KEY || "").trim();
+    const primaryEmail = (process.env.BREVO_SENDER_EMAIL || "").trim();
+    const primaryName = (process.env.BREVO_SENDER_NAME || "SRKR ACM Student Chapter").trim().replace(/^["']|["']$/g, "");
+    const primarySmtpLogin = (process.env.BREVO_SMTP_LOGIN || primaryEmail).trim();
+
+    if (primaryKey && primaryEmail) {
+        accounts.push({
+            label: "Primary Brevo",
+            apiKey: primaryKey,
+            senderEmail: primaryEmail,
+            senderName: primaryName,
+            smtpLogin: primarySmtpLogin,
+        });
+    }
+
+    const backupKey = (process.env.BREVO_API_KEY_1 || "").trim();
+    const backupEmail = (process.env.BREVO_SENDER_EMAIL_1 || "").trim();
+    const backupName = (process.env.BREVO_SENDER_NAME_1 || "SRKR ACM Student Chapter").trim().replace(/^["']|["']$/g, "");
+    const backupSmtpLogin = (process.env.BREVO_SMTP_LOGIN_1 || backupEmail).trim();
+
+    if (backupKey && backupEmail) {
+        accounts.push({
+            label: "Backup Brevo (_1)",
+            apiKey: backupKey,
+            senderEmail: backupEmail,
+            senderName: backupName,
+            smtpLogin: backupSmtpLogin,
+        });
+    }
+
+    return accounts;
+};
+
+/**
+ * Dispatches an email using a single Brevo account config (supports both SMTP xsmtpsib- and REST API xkeysib-)
+ */
+const sendViaBrevoAccount = async (account, { toEmail, toName, subject, htmlContent, qrBase64Only }) => {
+    const key = account.apiKey;
+
+    // MODE 1: Brevo SMTP Relay via Nodemailer (used when key starts with xsmtpsib-)
+    if (key.startsWith("xsmtpsib-")) {
+        const nodemailer = (await import("nodemailer")).default;
+
+        const transporter = nodemailer.createTransport({
+            host: "smtp-relay.brevo.com",
+            port: 587,
+            secure: false,
+            auth: {
+                user: account.smtpLogin,
+                pass: key,
+            },
+        });
+
+        const mailAttachments = [];
+        if (qrBase64Only) {
+            mailAttachments.push({
+                filename: "attendance-qr.png",
+                content: Buffer.from(qrBase64Only, "base64"),
+                cid: "attendance-qr.png",
+            });
+        }
+
+        await transporter.sendMail({
+            from: `"${account.senderName}" <${account.senderEmail}>`,
+            to: toEmail,
+            subject,
+            html: htmlContent,
+            attachments: mailAttachments,
+        });
+
+        return true;
+    }
+
+    // MODE 2: Brevo v3 HTTP REST API (used when key starts with xkeysib-)
+    const attachments = [];
+    if (qrBase64Only) {
+        attachments.push({
+            name: "attendance-qr.png",
+            content: qrBase64Only,
+        });
+    }
+
+    const payload = {
+        sender: {
+            name: account.senderName,
+            email: account.senderEmail,
+        },
+        to: [
+            {
+                email: toEmail,
+                name: toName,
+            },
+        ],
+        subject,
+        htmlContent,
+    };
+
+    if (attachments.length > 0) {
+        payload.attachment = attachments;
+    }
+
+    const response = await fetch("https://api.brevo.com/v3/smtp/email", {
+        method: "POST",
+        headers: {
+            "api-key": key,
+            "Content-Type": "application/json",
+            Accept: "application/json",
+        },
+        body: JSON.stringify(payload),
+    });
+
+    if (!response.ok) {
+        const errorText = await response.text();
+        throw new Error(`Brevo API Error (${response.status}): ${errorText}`);
+    }
+
+    return true;
+};
+
+/**
+ * Sends confirmation email using Brevo with automatic failover from primary to backup (_1) account
+ */
+export const sendRegistrationEmail = async ({
+    name,
+    email,
+    isAcmMember,
+    qrToken,
+    registrationNumber,
+    branch,
+}) => {
+    const accounts = getBrevoAccounts();
+    if (accounts.length === 0) {
+        console.warn("⚠️ No Brevo API key / sender email configured. Skipping email dispatch.");
+        return false;
+    }
+
+    let qrDataUrl = null;
+    let qrBase64Only = null;
+
+    // Only generate & attach a new QR code for Non-ACM participants (ACM members use their existing ACM ID QR)
+    if (qrToken && !isAcmMember) {
+        // Universal verification URL for camera scanning + EBM attendance verification
+        const appBase = (process.env.APP_URL || (process.env.FRONTEND_URL ? process.env.FRONTEND_URL.split(",")[0] : "") || "https://srkracm-evovlex.vercel.app").trim().replace(/\/+$/, "");
+        const verifyUrl = `${appBase}/verify/${qrToken}`;
+
+        qrDataUrl = await generateQrDataUrl(verifyUrl);
+        if (qrDataUrl) {
+            qrBase64Only = qrDataUrl.replace(/^data:image\/png;base64,/, "");
+        }
+    }
+
+    const htmlContent = buildEmailHtml({ name, isAcmMember, qrDataUrl });
+    const subject = "EvolveX Registration Successful! 🎉";
+
+    let lastError = null;
+    for (let i = 0; i < accounts.length; i++) {
+        const account = accounts[i];
+        try {
+            await sendViaBrevoAccount(account, {
+                toEmail: email,
+                toName: name,
+                subject,
+                htmlContent,
+                qrBase64Only,
+            });
+            if (i > 0) {
+                console.log(`🔁 Failover succeeded via ${account.label} (${account.senderEmail})`);
+            }
+            return true;
+        } catch (err) {
+            lastError = err;
+            console.warn(`⚠️ ${account.label} failed for ${email}: ${err.message}`);
+            if (i < accounts.length - 1) {
+                console.log(`↪️ Switching to ${accounts[i + 1].label}...`);
+            }
+        }
+    }
+
+    throw lastError || new Error("All configured Brevo accounts failed.");
+};
+
+/**
+ * Wrapper with retry logic for robust email delivery
+ */
+export const sendRegistrationEmailWithRetry = async (data, attempts = 3) => {
+    for (let i = 1; i <= attempts; i++) {
+        try {
+            await sendRegistrationEmail(data);
+            console.log(`✅ Confirmation email sent to ${data.email} (${data.isAcmMember ? "ACM Member" : "Non-ACM Member"})`);
+            return true;
+        } catch (error) {
+            console.error(`❌ Email attempt ${i} failed for ${data.email}:`, error.message);
+            if (i < attempts) {
+                await new Promise((resolve) => setTimeout(resolve, 1000 * i));
+            }
+        }
+    }
+    return false;
+};
