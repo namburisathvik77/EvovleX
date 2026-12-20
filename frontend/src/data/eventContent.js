@@ -93,7 +93,7 @@ export const EVENT_DATA = {
                     type: "session",
                 },
                 {
-                    time: "12:15 PM – 01:15 PM",
+                    time: "12:00 PM – 01:15 PM",
                     title: "Lunch Break",
                     description: "Mid-day break and networking.",
                     type: "break",
