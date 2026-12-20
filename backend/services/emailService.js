@@ -29,7 +29,7 @@ export const generateQrDataUrl = async (content) => {
  * Uses dedicated ACM Member template (no QR) when isAcmMember is true,
  * and keeps the Non-ACM QR template unchanged otherwise.
  */
-const buildEmailHtml = ({ name, isAcmMember, qrDataUrl }) => {
+const buildEmailHtml = ({ name, isAcmMember, qrDataUrl, registrationNumber }) => {
     const bannerUrl = (
         process.env.EMAIL_HEADER_IMAGE_URL ||
         "https://res.cloudinary.com/xroz1pt5/image/upload/f_auto/q_auto/IMG-20261220-WA0049.jpg"
@@ -212,134 +212,215 @@ const buildEmailHtml = ({ name, isAcmMember, qrDataUrl }) => {
     }
 
     const qrSectionHtml = !isAcmMember && qrDataUrl ? `
-        <!-- REGISTRATION QR CODE SECTION -->
-        <p style="margin: 22px 0 8px; font-weight: 700; color: #0f172a; font-size: 15px;">
-            Your Registration QR Code 📲
-        </p>
+                                <!-- Registration QR Code -->
+                                <div style="
+                                    background-color: #f8fafc;
+                                    border: 1px solid #cbd5e1;
+                                    padding: 20px;
+                                    margin: 25px 0;
+                                    border-radius: 8px;
+                                    text-align: center;
+                                ">
+                                    <h3 style="
+                                        margin: 0 0 14px;
+                                        color: #0f172a;
+                                        font-size: 16px;
+                                    ">
+                                        Your Registration QR Code 📲
+                                    </h3>
 
-        <div style="text-align: center; margin: 18px 0 22px;">
-            <div style="background: #ffffff; padding: 12px; display: inline-block; border-radius: 12px; border: 1.5px solid #cbd5e1;">
-                <img
-                    src="cid:attendance-qr.png"
-                    alt="Your Registration QR Code"
-                    width="220"
-                    height="220"
-                    style="display: block; margin: 0 auto; max-width: 100%; height: auto;"
-                />
-            </div>
-            <p style="margin: 8px 0 0; font-size: 12px; color: #64748b;">
-                Please keep your QR code handy for event entry.
-            </p>
-        </div>
+                                    <div style="
+                                        background: #ffffff;
+                                        padding: 12px;
+                                        display: inline-block;
+                                        border-radius: 10px;
+                                        border: 1px solid #cbd5e1;
+                                    ">
+                                        <img
+                                            src="cid:attendance-qr.png"
+                                            alt="Your Registration QR Code"
+                                            width="220"
+                                            height="220"
+                                            style="display: block; margin: 0 auto; max-width: 100%; height: auto;"
+                                        />
+                                    </div>
 
-        <p style="margin: 12px 0 18px; font-size: 14.5px; color: #334155; line-height: 1.7;">
-            Please keep your QR code handy and present it at the registration desk for event entry.
-        </p>
+                                    <p style="
+                                        margin: 12px 0 0;
+                                        font-size: 13.5px;
+                                        line-height: 1.6;
+                                        color: #475569;
+                                    ">
+                                        Please keep this QR code handy and present it at the registration desk for event entry.
+                                    </p>
+                                </div>
+    ` : "";
+
+    const regLineHtml = registrationNumber ? `
+                                <p style="
+                                    margin: 0 0 16px;
+                                    font-size: 14px;
+                                    color: #475569;
+                                ">
+                                    <strong>Registration No:</strong> ${registrationNumber}
+                                </p>
     ` : "";
 
     return `
-<!DOCTYPE html>
-<html lang="en">
-<head>
-    <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>EVOLVEX Registration Successful</title>
-</head>
+    <!DOCTYPE html>
+    <html>
+    <head>
+        <meta charset="UTF-8">
+        <meta name="viewport" content="width=device-width, initial-scale=1.0">
+        <title>EVOLVEX Registration Successful</title>
+    </head>
 
-<body style="margin: 0; padding: 24px 12px; background-color: #f1f5f9; font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif; color: #1e293b; -webkit-font-smoothing: antialiased;">
+    <body style="
+        margin: 0;
+        padding: 0;
+        background-color: #f4f6f9;
+        font-family: Arial, Helvetica, sans-serif;
+    ">
 
-    <table role="presentation" width="100%" border="0" cellspacing="0" cellpadding="0" style="width: 100%; margin: 0; padding: 0;">
-        <tr>
-            <td align="center" style="padding: 6px 0 24px;">
+        <table width="100%" cellpadding="0" cellspacing="0"
+            style="background-color: #f4f6f9; padding: 30px 10px;">
 
-                <!-- MAIN EMAIL CARD -->
-                <table role="presentation" border="0" cellspacing="0" cellpadding="0"
-                    style="width: 100%; max-width: 600px; background-color: #ffffff; border: 1.5px solid #cbd5e1; border-radius: 16px; overflow: hidden; box-shadow: 0 4px 20px rgba(15, 23, 42, 0.05); margin: 0 auto; text-align: left;">
+            <tr>
+                <td align="center">
 
-                    <!-- HEADER BANNER -->
-                    <tr>
-                        <td style="padding: 0; margin: 0; line-height: 0; font-size: 0; background-color: #0b0f19;">
-                            <img
-                                src="${bannerUrl}"
-                                alt="EVOLVEX - Evolve the Ordinary | SRKR ACM Student Chapter"
-                                width="600"
-                                style="width: 100%; max-width: 600px; height: auto; display: block; border: 0; margin: 0;"
-                            />
-                        </td>
-                    </tr>
+                    <table width="600" cellpadding="0" cellspacing="0"
+                        style="
+                            max-width: 600px;
+                            width: 100%;
+                            background-color: #ffffff;
+                            border-radius: 12px;
+                            overflow: hidden;
+                        ">
 
-                    <!-- EMAIL CONTENT -->
-                    <tr>
-                        <td style="padding: 28px 24px 30px; font-size: 15px; line-height: 1.7; color: #334155;">
+                        <!-- Header Banner -->
+                        <tr>
+                            <td align="center"
+                                style="
+                                    padding: 0;
+                                    margin: 0;
+                                    line-height: 0;
+                                    font-size: 0;
+                                    background-color: #101827;
+                                ">
+                                <img
+                                    src="${bannerUrl}"
+                                    alt="EVOLVEX - Evolve the Ordinary | SRKR ACM Student Chapter"
+                                    width="600"
+                                    style="width: 100%; max-width: 600px; height: auto; display: block; border: 0; margin: 0;"
+                                />
+                            </td>
+                        </tr>
 
-                            <p style="margin: 0 0 14px; font-size: 15.5px; color: #0f172a; font-weight: 700;">
-                                Dear ${name},
-                            </p>
+                        <!-- Main Content -->
+                        <tr>
+                            <td style="padding: 35px 30px; color: #333333;">
 
-                            <p style="margin: 0 0 14px; font-size: 15px; color: #334155; line-height: 1.7;">
-                                Congratulations! 🎉 Your registration for
-                                <strong>EVOLVEX – Evolve the Ordinary</strong>
-                                has been successfully confirmed.
-                            </p>
+                                <h2 style="
+                                    color: #111827;
+                                    font-size: 22px;
+                                    margin-top: 0;
+                                ">
+                                    Dear ${name || "Participant"},
+                                </h2>
 
-                            <p style="margin: 0 0 20px; font-size: 15px; color: #334155; line-height: 1.7;">
-                                Get ready for an engaging technical experience designed to explore the potential of AI, enhance your learning approaches, and foster innovative thinking.
-                            </p>
-
-                            <!-- EVENT SCHEDULE -->
-                            <p style="margin: 22px 0 10px; font-size: 15px; font-weight: 700; color: #0f172a;">
-                                Event Schedule
-                            </p>
-
-                            <table role="presentation" width="100%" cellspacing="0" cellpadding="0"
-                                style="background-color: #f8fafc; border: 1px solid #e2e8f0; border-radius: 10px; margin-bottom: 20px;">
-                                <tr>
-                                    <td style="padding: 14px 16px; font-size: 14.5px; line-height: 2; color: #334155;">
-                                        📅 <strong>Date:</strong> 23rd December 2026<br>
-                                        ⏰ <strong>Time:</strong> 9:00 AM – 4:30 PM<br>
-                                        📍 <strong>Venue:</strong> CSE Mini Auditorium
-                                    </td>
-                                </tr>
-                            </table>
-
-                            <!-- DYNAMIC QR CODE (NON-ACM ONLY) -->
-                            ${qrSectionHtml}
-
-                            <!-- CLOSING MESSAGE -->
-                            <p style="margin: 22px 0 18px; font-size: 15px; color: #334155; line-height: 1.7;">
-                                We look forward to welcoming you to <strong>EVOLVEX!</strong>
-                                We hope this experience marks a meaningful step in your technical and academic journey.
-                            </p>
-
-                            <p style="margin: 22px 0 4px; font-size: 14.5px; color: #334155;">
-                                Warm regards,
-                            </p>
-
-                            <p style="margin: 0 0 20px; font-size: 15px; font-weight: 700; color: #0f172a;">
-                                Team ACM
-                            </p>
-
-                            <!-- FOOTER -->
-                            <div style="margin-top: 24px; padding-top: 16px; border-top: 1px solid #e2e8f0; font-size: 13px; color: #64748b; line-height: 1.6;">
-                                <p style="margin: 0 0 4px; font-weight: 700; color: #0f172a;">
-                                    SRKR ACM Student Chapter
+                                <p style="font-size: 15px; line-height: 1.7;">
+                                    Congratulations! 🎉 Your registration for
+                                    <strong>EVOLVEX – Evolve the Ordinary</strong>
+                                    has been successfully confirmed.
                                 </p>
-                                <p style="margin: 0; color: #64748b;">
-                                    Department of Computer Science &amp; Engineering
-                                    &bull; SRKR Engineering College
+
+                                ${regLineHtml}
+
+                                <p style="font-size: 15px; line-height: 1.7;">
+                                    Get ready for an engaging technical experience
+                                    designed to explore the potential of AI,
+                                    enhance your learning approaches, and foster
+                                    innovative thinking.
                                 </p>
-                            </div>
 
-                        </td>
-                    </tr>
-                </table>
+                                <!-- Event Schedule -->
+                                <div style="
+                                    background-color: #f0fdf8;
+                                    border-left: 4px solid #10b981;
+                                    padding: 20px;
+                                    margin: 25px 0;
+                                    border-radius: 6px;
+                                ">
 
-            </td>
-        </tr>
-    </table>
+                                    <h3 style="
+                                        margin-top: 0;
+                                        color: #047857;
+                                        font-size: 18px;
+                                    ">
+                                        Event Schedule
+                                    </h3>
 
-</body>
-</html>
+                                    <p style="margin: 12px 0;">
+                                        📅 <strong>Date:</strong>
+                                        23rd December 2026
+                                    </p>
+
+                                    <p style="margin: 12px 0;">
+                                        ⏰ <strong>Time:</strong>
+                                        9:00 AM – 4:30 PM
+                                    </p>
+
+                                    <p style="margin: 12px 0;">
+                                        📍 <strong>Venue:</strong>
+                                        CSE Mini Auditorium
+                                    </p>
+
+                                </div>
+
+                                ${qrSectionHtml}
+
+                                <p style="font-size: 15px; line-height: 1.7;">
+                                    We look forward to welcoming you to
+                                    <strong>EVOLVEX!</strong> We hope this experience
+                                    marks a meaningful step in your technical
+                                    and academic journey.
+                                </p>
+
+                                <p style="
+                                    margin-top: 30px;
+                                    font-size: 15px;
+                                    line-height: 1.6;
+                                ">
+                                    Warm regards,<br>
+                                    <strong>Team ACM</strong>
+                                </p>
+
+                            </td>
+                        </tr>
+
+                        <!-- Footer -->
+                        <tr>
+                            <td align="center" style="
+                                background-color: #101827;
+                                padding: 18px;
+                                color: #9ca3af;
+                                font-size: 12px;
+                                line-height: 1.6;
+                            ">
+                                <strong style="color: #e5e7eb;">SRKR ACM Student Chapter</strong><br>
+                                Department of Computer Science &amp; Engineering &bull; SRKR Engineering College<br>
+                                &copy; 2026 Team ACM | EVOLVEX – Evolve the Ordinary
+                            </td>
+                        </tr>
+
+                    </table>
+
+                </td>
+            </tr>
+        </table>
+
+    </body>
+    </html>
     `;
 };
 
@@ -417,6 +498,9 @@ const sendViaBrevoAccount = async (account, { toEmail, toName, subject, htmlCont
             subject,
             html: htmlContent,
             attachments: mailAttachments,
+            headers: {
+                "X-Entity-Ref-ID": `evovlex-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`,
+            },
         });
 
         return true;
@@ -444,6 +528,9 @@ const sendViaBrevoAccount = async (account, { toEmail, toName, subject, htmlCont
         ],
         subject,
         htmlContent,
+        headers: {
+            "X-Entity-Ref-ID": `evovlex-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`,
+        },
     };
 
     if (attachments.length > 0) {
@@ -500,7 +587,7 @@ export const sendRegistrationEmail = async ({
         }
     }
 
-    const htmlContent = buildEmailHtml({ name, isAcmMember, qrDataUrl });
+    const htmlContent = buildEmailHtml({ name, isAcmMember, qrDataUrl, registrationNumber });
     const subject = "EvolveX Registration Successful! 🎉";
 
     let lastError = null;
