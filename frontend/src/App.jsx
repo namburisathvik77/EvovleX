@@ -877,7 +877,7 @@ export default function App() {
                             const pillBadge = slot.type === "break"
                                 ? { label: "Refreshment", cls: "pill-break" }
                                 : slot.type === "lab"
-                                ? { label: "Live Build", cls: "pill-lab" }
+                                ? { label: "AI Agent", cls: "pill-lab" }
                                 : slot.type === "session"
                                 ? { label: "Technical Session", cls: "pill-theory" }
                                 : { label: "Ceremony / Event", cls: "pill-ceremony" };
@@ -923,8 +923,8 @@ export default function App() {
 
                     <div className="tab-section-header" style={{ marginTop: "28px" }}>
                         <span className="tab-section-tag tag-day2">Afternoon</span>
-                        <h4 className="tab-section-title">Guidance &amp; Live AI Agent Development</h4>
-                        <span className="tab-section-subtitle">&bull; Exam strategy, prompt engineering &amp; hands-on agent build</span>
+                        <h4 className="tab-section-title">Guidance &amp; AI Agent</h4>
+                        <span className="tab-section-subtitle">&bull; Exam strategy, prompt engineering &amp; AI Agent session</span>
                     </div>
                     <div className="tracks-list-grid">
                         {(EVENT_DATA.afternoonSessions || []).map((d) => (

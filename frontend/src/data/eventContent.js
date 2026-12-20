@@ -67,10 +67,10 @@ export const EVENT_DATA = {
         },
         {
             id: "ai-agent-dev",
-            title: "Live AI Agent Development",
+            title: "AI Agent",
             tag: "02:30 PM – 04:00 PM",
             desc:
-                "Learn what an AI agent is and how it automates everyday tasks like answering questions, planning a study schedule, or sorting information. Watch an AI agent built live step by step using simple low/no-code tools, and learn to give clear instructions and test it.",
+                "Learn what an AI agent is and how it automates everyday tasks like answering questions, planning a study schedule, or sorting information, and how to give clear instructions and test it using simple tools.",
         },
     ],
 
@@ -78,7 +78,7 @@ export const EVENT_DATA = {
         {
             day: "23-12-2026",
             title: "Morning & Afternoon Sessions",
-            subtitle: "Morning: AI-Powered Educational Tools & Smart Study Demos • Afternoon: K1–K6 Exam Strategy, Prompt Engineering & Live AI Agent Development",
+            subtitle: "Morning: AI-Powered Educational Tools & Smart Study Demos • Afternoon: K1–K6 Exam Strategy, Prompt Engineering & AI Agent",
             sessions: [
                 {
                     time: "09:00 AM – 09:30 AM",
@@ -112,8 +112,8 @@ export const EVENT_DATA = {
                 },
                 {
                     time: "02:30 PM – 04:00 PM",
-                    title: "Live AI Agent Development",
-                    description: "Step-by-step live build of an AI agent using simple low/no-code tools to simplify study and everyday tasks.",
+                    title: "AI Agent",
+                    description: "Introduction to AI agents and how to use simple tools to simplify study and everyday tasks.",
                     type: "lab",
                 },
                 {
@@ -141,9 +141,9 @@ export const EVENT_DATA = {
         },
         {
             icon: "users",
-            title: "Teamwork & AI Agent Building",
+            title: "Teamwork & AI Agent",
             description:
-                "Enhance teamwork, creativity, and critical-thinking abilities through a technical session on AI Agent development to simplify everyday tasks.",
+                "Enhance teamwork, creativity, and critical-thinking abilities through a technical session on AI Agent to simplify everyday tasks.",
         },
     ],
 
@@ -180,7 +180,7 @@ export const EVENT_DATA = {
         },
         {
             q: "What will we cover during the day?",
-            a: "Morning covers AI-powered study tools (Google NotebookLM, Thea, Napkin AI, GeeksforGeeks, VisuAlgo). Afternoon features a K1–K6 exam guidance session by Smt. D. Hema Latha, Prompt Engineering & AI Plugins, and Live AI Agent Development.",
+            a: "Morning covers AI-powered study tools (Google NotebookLM, Thea, Napkin AI, GeeksforGeeks, VisuAlgo). Afternoon features a K1–K6 exam guidance session by Smt. D. Hema Latha, Prompt Engineering & AI Plugins, and AI Agent.",
         },
     ],
 };

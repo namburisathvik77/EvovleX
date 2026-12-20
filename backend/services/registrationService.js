@@ -175,7 +175,7 @@ export const registerUser = async (data) => {
                     ? activeEvent.checkIn.sessions
                     : [
                         { sessionId: "evolvex-morning", date: "2026-12-23", name: "Morning - AI-Powered Educational Tools & Smart Study Demos" },
-                        { sessionId: "evolvex-afternoon", date: "2026-12-23", name: "Afternoon - K1–K6 Exam Strategy, Prompt Engineering & Live AI Agent Development" },
+                        { sessionId: "evolvex-afternoon", date: "2026-12-23", name: "Afternoon - K1–K6 Exam Strategy, Prompt Engineering & AI Agent" },
                     ];
 
                 const sessions = eventSessions.map((s) => ({
