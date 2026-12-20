@@ -2,6 +2,7 @@ import crypto from "crypto";
 import mongoose from "mongoose";
 import Registration from "../models/Registration.js";
 import { sendRegistrationEmailWithRetry } from "./emailService.js";
+import { uploadPaymentScreenshotToCloudinary } from "./cloudinaryService.js";
 import { getAcmMembersCollection, normalizeAcmBranch, normalizeAcmId } from "../config/acmDb.js";
 
 const formatTitleCase = (str) => {
@@ -136,7 +137,17 @@ export const registerUser = async (data) => {
         }
     }
 
-    // 5. Generate unique attendance QR token for all attendees (universal pass)
+    // 5. Upload payment screenshot to Cloudinary for Online registrations (falls back to base64 if secret not configured)
+    let storedPaymentScreenshot = null;
+    if (effectivePaymentMode === "Online" && paymentScreenshot) {
+        const uploadedUrl = await uploadPaymentScreenshotToCloudinary(paymentScreenshot, {
+            registrationNumber,
+            utrId,
+        });
+        storedPaymentScreenshot = uploadedUrl || paymentScreenshot;
+    }
+
+    // 5b. Generate unique attendance QR token for all attendees (universal pass)
     // Style: EVOVLEX-<REGNO>-<CRYPTO-HEX>
     const qrToken = `EVOVLEX-${registrationNumber}-${crypto.randomBytes(3).toString("hex").toUpperCase()}`;
 
@@ -151,7 +162,7 @@ export const registerUser = async (data) => {
         isAcmMember: Boolean(isAcmMember),
         acmId,
         paymentMode: effectivePaymentMode,
-        paymentScreenshot: effectivePaymentMode === "Online" ? paymentScreenshot : null,
+        paymentScreenshot: storedPaymentScreenshot,
         utrId,
         declarationConfirmed: Boolean(declarationConfirmed),
         qrToken,
