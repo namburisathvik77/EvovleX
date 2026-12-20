@@ -30,6 +30,11 @@ export const generateQrDataUrl = async (content) => {
  * and keeps the Non-ACM QR template unchanged otherwise.
  */
 const buildEmailHtml = ({ name, isAcmMember, qrDataUrl }) => {
+    const bannerUrl = (
+        process.env.EMAIL_HEADER_IMAGE_URL ||
+        "https://res.cloudinary.com/xroz1pt5/image/upload/f_auto/q_auto/IMG-20261220-WA0049.jpg"
+    ).trim();
+
     if (isAcmMember) {
         return `
     <!DOCTYPE html>
@@ -62,32 +67,15 @@ const buildEmailHtml = ({ name, isAcmMember, qrDataUrl }) => {
                             overflow: hidden;
                         ">
 
-                        <!-- Header -->
+                        <!-- Header Banner -->
                         <tr>
-                            <td align="center"
-                                style="
-                                    background: #101827;
-                                    padding: 35px 20px;
-                                    color: #ffffff;
-                                ">
-
-                                <h1 style="
-                                    margin: 0;
-                                    font-size: 32px;
-                                    letter-spacing: 3px;
-                                    color: #39e6a5;
-                                ">
-                                    EVOLVEX
-                                </h1>
-
-                                <p style="
-                                    margin: 8px 0 0;
-                                    font-size: 15px;
-                                    color: #d1d5db;
-                                ">
-                                    Evolve the Ordinary
-                                </p>
-
+                            <td style="padding: 0; margin: 0; line-height: 0; font-size: 0; background-color: #101827;">
+                                <img
+                                    src="${bannerUrl}"
+                                    alt="EVOLVEX - Evolve the Ordinary | SRKR ACM Student Chapter"
+                                    width="600"
+                                    style="width: 100%; max-width: 600px; height: auto; display: block; border: 0; margin: 0;"
+                                />
                             </td>
                         </tr>
 
@@ -222,11 +210,6 @@ const buildEmailHtml = ({ name, isAcmMember, qrDataUrl }) => {
     </html>
     `;
     }
-
-    const bannerUrl = (
-        process.env.EMAIL_HEADER_IMAGE_URL ||
-        "https://res.cloudinary.com/cc4mb4xr/image/upload/v1791143182/Neon_EvovleX_ACM_Tech_Banner.png"
-    ).trim();
 
     const qrSectionHtml = !isAcmMember && qrDataUrl ? `
         <!-- REGISTRATION QR CODE SECTION -->
