@@ -26,8 +26,203 @@ export const generateQrDataUrl = async (content) => {
 
 /**
  * Constructs a modern, mobile-friendly HTML email for EVOLVEX
+ * Uses dedicated ACM Member template (no QR) when isAcmMember is true,
+ * and keeps the Non-ACM QR template unchanged otherwise.
  */
 const buildEmailHtml = ({ name, isAcmMember, qrDataUrl }) => {
+    if (isAcmMember) {
+        return `
+    <!DOCTYPE html>
+    <html>
+    <head>
+        <meta charset="UTF-8">
+        <meta name="viewport" content="width=device-width, initial-scale=1.0">
+        <title>EVOLVEX Registration Confirmation</title>
+    </head>
+
+    <body style="
+        margin: 0;
+        padding: 0;
+        background-color: #f4f6f9;
+        font-family: Arial, Helvetica, sans-serif;
+    ">
+
+        <table width="100%" cellpadding="0" cellspacing="0"
+            style="background-color: #f4f6f9; padding: 30px 10px;">
+
+            <tr>
+                <td align="center">
+
+                    <table width="600" cellpadding="0" cellspacing="0"
+                        style="
+                            max-width: 600px;
+                            width: 100%;
+                            background-color: #ffffff;
+                            border-radius: 12px;
+                            overflow: hidden;
+                        ">
+
+                        <!-- Header -->
+                        <tr>
+                            <td align="center"
+                                style="
+                                    background: #101827;
+                                    padding: 35px 20px;
+                                    color: #ffffff;
+                                ">
+
+                                <h1 style="
+                                    margin: 0;
+                                    font-size: 32px;
+                                    letter-spacing: 3px;
+                                    color: #39e6a5;
+                                ">
+                                    EVOLVEX
+                                </h1>
+
+                                <p style="
+                                    margin: 8px 0 0;
+                                    font-size: 15px;
+                                    color: #d1d5db;
+                                ">
+                                    Evolve the Ordinary
+                                </p>
+
+                            </td>
+                        </tr>
+
+                        <!-- Main Content -->
+                        <tr>
+                            <td style="padding: 35px 30px; color: #333333;">
+
+                                <h2 style="
+                                    color: #111827;
+                                    font-size: 22px;
+                                ">
+                                    Dear ${name || "Participant"},
+                                </h2>
+
+                                <p style="font-size: 15px; line-height: 1.7;">
+                                    Congratulations! 🎉 Your registration for
+                                    <strong>EVOLVEX – Evolve the Ordinary</strong>
+                                    has been successfully confirmed.
+                                </p>
+
+                                <p style="font-size: 15px; line-height: 1.7;">
+                                    Get ready for an engaging technical experience
+                                    designed to explore the potential of AI,
+                                    enhance your learning approaches, and foster
+                                    innovative thinking.
+                                </p>
+
+                                <!-- Event Schedule -->
+                                <div style="
+                                    background-color: #f0fdf8;
+                                    border-left: 4px solid #10b981;
+                                    padding: 20px;
+                                    margin: 25px 0;
+                                    border-radius: 6px;
+                                ">
+
+                                    <h3 style="
+                                        margin-top: 0;
+                                        color: #047857;
+                                        font-size: 18px;
+                                    ">
+                                        Event Schedule
+                                    </h3>
+
+                                    <p style="margin: 12px 0;">
+                                        📅 <strong>Date:</strong>
+                                        23rd December 2026
+                                    </p>
+
+                                    <p style="margin: 12px 0;">
+                                        ⏰ <strong>Time:</strong>
+                                        9:00 AM – 4:30 PM
+                                    </p>
+
+                                    <p style="margin: 12px 0;">
+                                        📍 <strong>Venue:</strong>
+                                        CSE Mini Auditorium
+                                    </p>
+
+                                </div>
+
+                                <!-- ACM Important Note -->
+                                <div style="
+                                    background-color: #fff7ed;
+                                    border: 1px solid #fed7aa;
+                                    padding: 18px;
+                                    border-radius: 8px;
+                                    margin: 25px 0;
+                                ">
+
+                                    <h3 style="
+                                        margin: 0 0 10px;
+                                        color: #c2410c;
+                                        font-size: 16px;
+                                    ">
+                                        ⚠️ Important Note
+                                    </h3>
+
+                                    <p style="
+                                        margin: 0;
+                                        font-size: 14px;
+                                        line-height: 1.7;
+                                        color: #7c2d12;
+                                    ">
+                                        As you are an <strong>ACM member</strong>,
+                                        please make sure to bring your
+                                        <strong>ACM ID</strong> for verification
+                                        at the event entrance. It is mandatory
+                                        for entry.
+                                    </p>
+
+                                </div>
+
+                                <p style="font-size: 15px; line-height: 1.7;">
+                                    We look forward to welcoming you to
+                                    <strong>EVOLVEX!</strong> Hope this experience
+                                    marks a meaningful step in your technical
+                                    and academic journey.
+                                </p>
+
+                                <p style="
+                                    margin-top: 30px;
+                                    font-size: 15px;
+                                    line-height: 1.6;
+                                ">
+                                    Warm regards,<br>
+                                    <strong>Team ACM</strong>
+                                </p>
+
+                            </td>
+                        </tr>
+
+                        <!-- Footer -->
+                        <tr>
+                            <td align="center" style="
+                                background-color: #101827;
+                                padding: 18px;
+                                color: #9ca3af;
+                                font-size: 12px;
+                            ">
+                                © 2026 Team ACM | EVOLVEX – Evolve the Ordinary
+                            </td>
+                        </tr>
+
+                    </table>
+
+                </td>
+            </tr>
+        </table>
+
+    </body>
+    </html>
+    `;
+    }
+
     const bannerUrl = (
         process.env.EMAIL_HEADER_IMAGE_URL ||
         "https://res.cloudinary.com/cc4mb4xr/image/upload/v1791143182/Neon_EvovleX_ACM_Tech_Banner.png"

@@ -5,6 +5,7 @@ dotenv.config();
 
 import app from "./app.js";
 import connectDB from "./config/db.js";
+import { startCronJobs } from "./services/cronService.js";
 
 const PORT = process.env.PORT || 5000;
 
@@ -54,6 +55,8 @@ const startServer = async () => {
             console.log(
                 `Server running on http://localhost:${PORT}`
             );
+
+            startCronJobs();
 
         });
 
