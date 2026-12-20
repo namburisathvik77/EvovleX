@@ -2382,7 +2382,7 @@ export default function App() {
                                             <button
                                                 type="submit"
                                                 className="btn-nav-next btn-nav-submit"
-                                                disabled={loading}
+                                                disabled={loading || !formData.declarationConfirmed}
                                             >
                                                 {loading ? (
                                                     <span className="btn-spinner-content">
