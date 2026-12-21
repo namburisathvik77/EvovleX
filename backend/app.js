@@ -17,16 +17,29 @@ const app = express();
     - Any localhost or 127.0.0.1 port
     - Any local network LAN/Hotspot IP (192.168.*, 10.*, 172.*)
 */
-const allowedOrigins = (process.env.FRONTEND_URL || "")
-    .split(",")
-    .map((origin) => origin.trim().replace(/\/+$/, ""))
-    .filter(Boolean);
+const defaultAllowedOrigins = [
+    "https://srkracm-evolvex.vercel.app",
+    "https://evovlex.vercel.app",
+];
+
+const allowedOrigins = Array.from(
+    new Set([
+        ...defaultAllowedOrigins,
+        ...(process.env.FRONTEND_URL || "")
+            .split(",")
+            .map((origin) => origin.trim().replace(/\/+$/, ""))
+            .filter(Boolean),
+    ])
+);
 
 const isAllowedOrigin = (origin) => {
-    if (!origin) return true; // Non-browser clients (curl, mobile apps)
+    if (!origin) return true; // Non-browser clients (curl, mobile apps, health checks)
 
     const normalized = origin.replace(/\/+$/, "");
     if (allowedOrigins.includes(normalized)) return true;
+
+    // Allow Vercel preview deployments for this project
+    if (/^https:\/\/srkracm-evolvex(-[a-z0-9-]+)?\.vercel\.app$/i.test(normalized)) return true;
 
     // Allow localhost & 127.0.0.1 on any port
     if (/^https?:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/.test(normalized)) return true;
@@ -34,7 +47,7 @@ const isAllowedOrigin = (origin) => {
     // Allow private network LAN & Wi-Fi / Hotspot IPs (192.168.x.x, 10.x.x.x, 172.16-31.x.x) on any port
     if (/^https?:\/\/(192\.168\.\d+\.\d+|10\.\d+\.\d+\.\d+|172\.(1[6-9]|2\d|3[0-1])\.\d+\.\d+)(:\d+)?$/.test(normalized)) return true;
 
-    return true; // For student registration API, allow incoming registration requests
+    return false;
 };
 
 const corsOptions = {
@@ -42,7 +55,7 @@ const corsOptions = {
         if (isAllowedOrigin(origin)) {
             return callback(null, true);
         }
-        return callback(null, true);
+        return callback(new Error("Not allowed by CORS"));
     },
     credentials: true,
     methods: ["GET", "POST", "PUT", "DELETE", "PATCH", "OPTIONS"],

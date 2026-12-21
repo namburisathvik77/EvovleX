@@ -207,7 +207,7 @@ ${headerRowHtml}
                             <!-- CONFIRMATION MESSAGE -->
                             <p style="margin:0 0 20px;">
                                 Congratulations! 🎉 Your registration for
-                                <strong>EVOLVEX – Evolve the Ordinary</strong>
+                                <strong>EVOLVEX – Think Beyond Explore Within</strong>
                                 has been successfully confirmed.
                             </p>
 

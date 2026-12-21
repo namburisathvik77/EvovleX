@@ -61,7 +61,6 @@ export default function App() {
 
     const [showEventModal, setShowEventModal] = useState(false);
     const [activeEventTab, setActiveEventTab] = useState("schedule");
-    const [activeDayIndex, setActiveDayIndex] = useState(0);
 
     // Secret Offline Desk State
     const [isOfflineDesk, setIsOfflineDesk] = useState(() => {
@@ -121,7 +120,6 @@ export default function App() {
         return false;
     });
     const [scannedError, setScannedError] = useState("");
-    const [copiedPassToken, setCopiedPassToken] = useState(false);
 
     // Form element ref for smooth mobile auto-scroll
     const formCardRef = useRef(null);
@@ -194,7 +192,6 @@ export default function App() {
     // Generate UPI QR Code for Non-ACM participants (₹30); ACM Members register for free
     useEffect(() => {
         if (formData.isAcmMember) {
-            setUpiQrDataUrl("");
             return;
         }
         const activeAmount = paymentConfig.nonAcmFee ?? 30;
