@@ -16,6 +16,37 @@ const formatTitleCase = (str) => {
         .join(" ");
 };
 
+export const getPortalManualClosedState = async () => {
+    try {
+        const db = mongoose.connection.db;
+        if (!db) return null;
+        const doc = await db.collection("portal_settings").findOne({ _id: "registration_status" });
+        return typeof doc?.manuallyClosed === "boolean" ? doc.manuallyClosed : null;
+    } catch {
+        return null;
+    }
+};
+
+export const setPortalManualClosedState = async (closed) => {
+    const db = mongoose.connection.db;
+    if (!db) {
+        const error = new Error("Database not connected.");
+        error.statusCode = 500;
+        throw error;
+    }
+    await db.collection("portal_settings").updateOne(
+        { _id: "registration_status" },
+        {
+            $set: {
+                manuallyClosed: Boolean(closed),
+                updatedAt: new Date(),
+            },
+        },
+        { upsert: true }
+    );
+    return Boolean(closed);
+};
+
 export const registerUser = async (data) => {
     const {
         name: rawName,
@@ -40,8 +71,19 @@ export const registerUser = async (data) => {
     let acmId = rawAcmId ? normalizeAcmId(rawAcmId) : null;
     let resolvedBranch = branch;
 
-    // 0. Server-side ACM ID verification against ACE_REG.registrations (prevents bypassing the ₹30 Non-ACM fee)
+    // 0. Enforce manual close switch (MongoDB portal_settings / REGISTRATIONS_OPEN=false)
     const effectivePaymentMode = paymentMode === "Offline" ? "Offline" : (isAcmMember ? "Free" : "Online");
+    if (effectivePaymentMode !== "Offline") {
+        const envClosed = String(process.env.REGISTRATIONS_OPEN || "true").trim().toLowerCase() === "false";
+        const dbManualClosed = await getPortalManualClosedState();
+        if (envClosed || dbManualClosed === true) {
+            const error = new Error("Registrations for EvolveX are currently closed.");
+            error.statusCode = 403;
+            throw error;
+        }
+    }
+
+    // 0b. Server-side ACM ID verification against ACE_REG.registrations (prevents bypassing the ₹30 Non-ACM fee)
     if (isAcmMember && effectivePaymentMode !== "Offline") {
         if (!acmId) {
             const error = new Error("ACM ID is required for free ACM Member registration.");

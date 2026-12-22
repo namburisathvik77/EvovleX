@@ -5,6 +5,7 @@ import {
     register,
     checkMember,
     getPaymentConfig,
+    toggleRegistrationStatus,
 } from "../controllers/registrationController.js";
 
 import {
@@ -15,6 +16,9 @@ const router = express.Router();
 
 // Dynamic Payment info (Cloudinary QR code URL, UPI ID)
 router.get("/payment-info", getPaymentConfig);
+
+// Secret portal close/reopen toggle
+router.post("/toggle-status", toggleRegistrationStatus);
 
 const registrationLimiter = rateLimit({
     windowMs: 15 * 60 * 1000, // 15 minutes

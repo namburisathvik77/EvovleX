@@ -19,7 +19,12 @@ import {
     Mail,
     Edit3
 } from "lucide-react";
-import { registerParticipant, checkMemberId, fetchPaymentConfig } from "./services/registrationApi";
+import {
+    registerParticipant,
+    checkMemberId,
+    fetchPaymentConfig,
+    toggleRegistrationStatus,
+} from "./services/registrationApi";
 import AsteroidsBackground from "./components/AsteroidsBackground";
 import acmLogo from "./assets/acm-logo.png";
 import { EVENT_DATA } from "./data/eventContent";
@@ -79,6 +84,15 @@ export default function App() {
     const [acmVerifyEmail, setAcmVerifyEmail] = useState("");
     const logoClickCountRef = useRef(0);
     const logoClickTimerRef = useRef(null);
+    const badgeClickCountRef = useRef(0);
+    const badgeClickTimerRef = useRef(null);
+
+    // Secret Portal Close/Open Control Modal (double-click "EvolveX" header badge, passcode 010807)
+    const [showPortalControlModal, setShowPortalControlModal] = useState(false);
+    const [portalPasscodeInput, setPortalPasscodeInput] = useState("");
+    const [portalUnlockedPasscode, setPortalUnlockedPasscode] = useState("");
+    const [portalControlError, setPortalControlError] = useState("");
+    const [portalControlLoading, setPortalControlLoading] = useState(false);
 
 
     // Dynamic Payment Configuration (Free for ACM Members, ₹30 for Non-ACM Members via Cloudinary QR URL)
@@ -89,6 +103,9 @@ export default function App() {
         payeeName: "SRKR ACM Student Chapter",
         acmFee: 0,
         nonAcmFee: 30,
+        registrationsClosed: false,
+        totalRegistrations: 0,
+        maxRegistrations: 215,
     });
 
     // Dynamic QR Code data URLs
@@ -183,6 +200,9 @@ export default function App() {
                         payeeName: info.payeeName || prev.payeeName,
                         acmFee: info.acmFee ?? 0,
                         nonAcmFee: info.nonAcmFee ?? 30,
+                        registrationsClosed: Boolean(info.registrationsClosed),
+                        totalRegistrations: info.totalRegistrations ?? 0,
+                        maxRegistrations: info.maxRegistrations ?? 215,
                     }));
                 }
             })
@@ -317,6 +337,63 @@ export default function App() {
         if (logoClickCountRef.current >= 3) {
             logoClickCountRef.current = 0;
             setShowOfflinePasscodeModal(true);
+        }
+    };
+
+    // Double-click on "EvolveX" badge triggers secret Registration Open/Close Control modal
+    const handleBadgeClick = () => {
+        badgeClickCountRef.current += 1;
+        if (badgeClickTimerRef.current) clearTimeout(badgeClickTimerRef.current);
+        badgeClickTimerRef.current = setTimeout(() => {
+            badgeClickCountRef.current = 0;
+        }, 600);
+
+        if (badgeClickCountRef.current >= 2) {
+            badgeClickCountRef.current = 0;
+            setPortalControlError("");
+            setPortalPasscodeInput("");
+            setPortalUnlockedPasscode("");
+            setShowPortalControlModal(true);
+        }
+    };
+
+    const handleUnlockPortalControl = (e) => {
+        e.preventDefault();
+        setPortalControlError("");
+        const trimmed = portalPasscodeInput.trim();
+        if (trimmed !== "010807") {
+            setPortalControlError("Invalid passcode. Please try again.");
+            return;
+        }
+        setPortalUnlockedPasscode(trimmed);
+        setPortalPasscodeInput("");
+    };
+
+    const handleToggleRegistrationStatus = async () => {
+        setPortalControlError("");
+        setPortalControlLoading(true);
+        try {
+            const targetClosed = !paymentConfig.registrationsClosed;
+            const res = await toggleRegistrationStatus(portalUnlockedPasscode, targetClosed);
+            if (res && res.success) {
+                setPaymentConfig((prev) => ({
+                    ...prev,
+                    registrationsClosed: Boolean(res.registrationsClosed),
+                    totalRegistrations: res.totalRegistrations ?? prev.totalRegistrations,
+                }));
+                setShowPortalControlModal(false);
+                setPortalUnlockedPasscode("");
+                setPortalPasscodeInput("");
+                window.scrollTo({ top: 0, behavior: "smooth" });
+            } else {
+                setPortalControlError(res?.message || "Failed to update registration status.");
+            }
+        } catch (err) {
+            setPortalControlError(
+                err.response?.data?.message || "Invalid passcode or server connection error."
+            );
+        } finally {
+            setPortalControlLoading(false);
         }
     };
 
@@ -499,7 +576,7 @@ export default function App() {
                 } else {
                     setError(
                         res.message ||
-                            "ACM ID or registered Gmail does not match our member directory. Please verify both (e.g. 26ACMXXX) or choose 'No, Regular Participant'."
+                        "ACM ID or registered Gmail does not match our member directory. Please verify both (e.g. 26ACMXXX) or choose 'No, Regular Participant'."
                     );
                 }
             } catch (err) {
@@ -874,10 +951,10 @@ export default function App() {
                             const pillBadge = slot.type === "break"
                                 ? { label: "Refreshment", cls: "pill-break" }
                                 : slot.type === "lab"
-                                ? { label: "AI Agent", cls: "pill-lab" }
-                                : slot.type === "session"
-                                ? { label: "Technical Session", cls: "pill-theory" }
-                                : { label: "Ceremony / Event", cls: "pill-ceremony" };
+                                    ? { label: "AI Agent", cls: "pill-lab" }
+                                    : slot.type === "session"
+                                        ? { label: "Technical Session", cls: "pill-theory" }
+                                        : { label: "Ceremony / Event", cls: "pill-ceremony" };
 
                             return (
                                 <div key={sIdx} className="schedule-card-item">
@@ -1270,7 +1347,11 @@ export default function App() {
                         </div>
                     </div>
 
-                    <div className="header-event-badge">
+                    <div
+                        className="header-event-badge"
+                        onClick={handleBadgeClick}
+                        style={{ cursor: "pointer", userSelect: "none" }}
+                    >
                         <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5"><polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2"></polygon></svg>
                         EvolveX
                     </div>
@@ -1279,593 +1360,800 @@ export default function App() {
 
             {/* MAIN CONTENT */}
             <main className="main-content">
-                {/* HERO BANNER */}
-                <section className="hero-wrapper">
-                    <div className="hero-pill-badge">
-                        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5"><polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2"></polygon></svg>
-                        SRKR ACM Student Chapter Presents
-                    </div>
-
-                    <h1 className="hero-main-title">
-                        EvolveX
-                    </h1>
-
-                    <div className="hero-tagline-motto">
-                        <span>Engage</span>
-                        <span className="dot" />
-                        <span>Explore</span>
-                        <span className="dot" />
-                        <span>Evolve</span>
-                    </div>
-
-                    <div className="hero-meta-strip">
-                        <div className="hero-meta-item">
-                            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><rect x="3" y="4" width="18" height="18" rx="2" ry="2"></rect><line x1="16" y1="2" x2="16" y2="6"></line><line x1="8" y1="2" x2="8" y2="6"></line><line x1="3" y1="10" x2="21" y2="10"></line></svg>
-                            23-12-2026 &bull; 9:00 AM – 4:30 PM
-                        </div>
-                        <div className="hero-meta-item">
-                            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2"></polygon></svg>
-                            CSE Mini Auditorium
-                        </div>
-                        <div className="hero-meta-item">
-                            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><path d="M12 2L2 7l10 5 10-5-10-5zM2 17l10 5 10-5M2 12l10 5 10-5"></path></svg>
-                            1st Year Students
-                        </div>
-                    </div>
-
-                    <div className="hero-action-buttons">
-                        <button
-                            type="button"
-                            className="hero-details-trigger-btn"
-                            onClick={() => {
-                                setActiveEventTab("schedule");
-                                const el = document.getElementById("event-guide");
-                                if (el) {
-                                    el.scrollIntoView({ behavior: "smooth", block: "start" });
-                                }
-                            }}
-                        >
-                            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><rect x="3" y="4" width="18" height="18" rx="2" ry="2"></rect><line x1="16" y1="2" x2="16" y2="6"></line><line x1="8" y1="2" x2="8" y2="6"></line><line x1="3" y1="10" x2="21" y2="10"></line></svg>
-                            View Event Guide &amp; Schedule &darr;
-                        </button>
-                    </div>
-                </section>
-
-                {/* PROGRESSIVE FORM CONTAINER */}
-                <section className="form-section">
-                    <div className="registration-card" ref={formCardRef} id="register-flow">
-                        {/* ADMIN OFFLINE DESK BANNER */}
-                        {isOfflineDesk && (
-                            <div className="offline-desk-banner">
-                                <div className="offline-desk-info">
-                                    <span className="offline-desk-tag" style={{ display: "inline-flex", alignItems: "center", gap: "6px" }}>
-                                        <Wrench size={13} /> Admin Mode
-                                    </span>
-                                    <strong>Offline Desk Registration (Cash Payment)</strong>
-                                    <p>Payment screenshot and UTR are bypassed. Cash collected at desk.</p>
-                                </div>
-                                <button
-                                    type="button"
-                                    className="offline-desk-exit-btn"
-                                    onClick={handleExitOfflineDesk}
-                                >
-                                    Exit Desk Mode
-                                </button>
-                            </div>
-                        )}
-
-                        {existingSubmission ? (
-                            <div className="already-submitted-container">
-                                <div className="submitted-status-icon">
-                                    <svg width="32" height="32" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.8">
-                                        <polyline points="20 6 9 17 4 12"></polyline>
-                                    </svg>
+                {paymentConfig.registrationsClosed && !isOfflineDesk ? (
+                    <section className="form-section" style={{ paddingTop: "110px", paddingBottom: "60px", overflow: "visible" }}>
+                        <div className="registration-card" style={{ maxWidth: "560px", margin: "0 auto" }}>
+                            <div className="already-submitted-container" style={{ textAlign: "center" }}>
+                                <div className="submitted-status-icon" style={{ background: "rgba(239, 68, 68, 0.12)", color: "#ef4444", borderColor: "rgba(239, 68, 68, 0.3)" }}>
+                                    <Lock size={30} />
                                 </div>
 
-                                <div className="submitted-status-badge">
-                                    Registration Confirmed
+                                <div className="submitted-status-badge" style={{ background: "rgba(239, 68, 68, 0.12)", color: "#dc2626", borderColor: "rgba(239, 68, 68, 0.25)" }}>
+                                    Registrations Closed
                                 </div>
 
                                 <h2 className="submitted-heading">
-                                    You’ve registered for EvolveX!
+                                    EvolveX Registrations Are Closed
                                 </h2>
 
-                                <p className="submitted-desc">
-                                    Your response is safely recorded. Here is your official pass summary:
+                                <p className="submitted-desc" style={{ maxWidth: "460px", margin: "0 auto 20px" }}>
+                                    Registrations for <strong>EvolveX</strong> are currently closed. Thank you for the overwhelming response!
                                 </p>
 
-                                {/* ATTENDANCE PASS QR CODE (NON-ACM ONLY; ACM MEMBERS USE THEIR EXISTING ACM ID QR) */}
-                                {existingSubmission.isAcmMember ? (
-                                    <div className="pass-qr-card" style={{ padding: "20px", textAlign: "center" }}>
-                                        <div className="pass-qr-header">
-                                            <span>Official ACM Member Entry</span>
-                                            <span className="pass-tag">Use ACM ID / QR</span>
-                                        </div>
-                                        <div style={{ fontSize: "24px", fontWeight: "800", fontFamily: "monospace", color: "#1e40af", margin: "12px 0 8px", letterSpacing: "1px" }}>
-                                            {existingSubmission.acmId}
-                                        </div>
-                                        <p style={{ margin: 0, fontSize: "13px", color: "#475569", lineHeight: "1.5" }}>
-                                            Please show your <strong>official ACM Member QR / ID Card</strong> at the entry desk on 23-12-2026.
-                                        </p>
-                                    </div>
-                                ) : passQrDataUrl && (
-                                    <div className="pass-qr-card">
-                                        <div className="pass-qr-header">
-                                            <span>Universal Attendance Pass</span>
-                                            <span className="pass-tag">Scan on Event Day</span>
-                                        </div>
-                                        <img src={passQrDataUrl} alt="Attendance Pass QR Code" className="pass-qr-image" />
-                                        <div className="pass-token-code">{existingSubmission.qrToken}</div>
-                                    </div>
-                                )}
-
-                                <div className="submitted-receipt-card">
+                                <div className="submitted-receipt-card" style={{ textAlign: "left", marginBottom: "20px" }}>
                                     <div className="submitted-receipt-row">
-                                        <span className="submitted-label">Attendee Name</span>
-                                        <span className="submitted-val">{existingSubmission.name}</span>
+                                        <span className="submitted-label">Event Date</span>
+                                        <span className="submitted-val">{EVENT_DATA.meta.dates}</span>
                                     </div>
                                     <div className="submitted-receipt-row">
-                                        <span className="submitted-label">Registration Number</span>
-                                        <span className="submitted-val">{existingSubmission.registrationNumber}</span>
+                                        <span className="submitted-label">Timings</span>
+                                        <span className="submitted-val">{EVENT_DATA.meta.timing}</span>
                                     </div>
                                     <div className="submitted-receipt-row">
-                                        <span className="submitted-label">Branch &amp; Section</span>
-                                        <span className="submitted-val">{existingSubmission.branch} - Sec {existingSubmission.section}</span>
-                                    </div>
-                                    <div className="submitted-receipt-row">
-                                        <span className="submitted-label">Category</span>
-                                        <span className="submitted-val">
-                                            {existingSubmission.isAcmMember ? (
-                                                <span style={{ display: "inline-flex", alignItems: "center", gap: "5px" }}>
-                                                    <Star size={14} color="#f59e0b" fill="#f59e0b" /> ACM Member (Verified)
-                                                </span>
-                                            ) : (
-                                                <span style={{ display: "inline-flex", alignItems: "center", gap: "5px" }}>
-                                                    <GraduationCap size={14} /> Regular Participant
-                                                </span>
-                                            )}
-                                        </span>
-                                    </div>
-                                    <div className="submitted-receipt-row">
-                                        <span className="submitted-label">Payment Status</span>
-                                        <span className="submitted-val" style={{ color: "#16a34a", fontWeight: "700" }}>
-                                            {existingSubmission.paymentMode === "Offline" ? "Offline Desk (Cash)" : existingSubmission.paymentMode === "Free" ? "Free (ACM Member)" : `Online (UPI • ₹${paymentConfig.nonAcmFee ?? 30})`}
-                                        </span>
-                                    </div>
-                                    <div className="submitted-receipt-row">
-                                        <span className="submitted-label">Email Confirmation</span>
-                                        <span className="submitted-val">{existingSubmission.email}</span>
+                                        <span className="submitted-label">Venue</span>
+                                        <span className="submitted-val">{EVENT_DATA.meta.venue}</span>
                                     </div>
                                 </div>
 
-                                <div className="submitted-notice-box">
+                                <div className="submitted-notice-box" style={{ textAlign: "left" }}>
                                     <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><circle cx="12" cy="12" r="10"></circle><line x1="12" y1="16" x2="12" y2="12"></line><line x1="12" y1="8" x2="12.01" y2="8"></line></svg>
                                     <div>
-                                        {existingSubmission.isAcmMember ? (
-                                            <>A confirmation email has been sent to <strong>{existingSubmission.email}</strong>. Bring your <strong>official ACM ID / QR</strong> for attendance!</>
-                                        ) : (
-                                            <>Your personalized <strong>Attendance QR Code</strong> has also been sent to <strong>{existingSubmission.email}</strong>. Please take a screenshot of this pass!</>
-                                        )}
+                                        <strong>Already registered?</strong> Please check your Gmail for your confirmation email and bring your <strong>QR Pass</strong> (Non-ACM) or <strong>official ACM ID</strong> (ACM Members) to the CSE Mini Auditorium on 23-12-2026.
                                     </div>
                                 </div>
+                            </div>
+                        </div>
+                    </section>
+                ) : (
+                    <>
+                        {/* HERO BANNER */}
+                        <section className="hero-wrapper">
+                            <div className="hero-pill-badge">
+                                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5"><polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2"></polygon></svg>
+                                SRKR ACM Student Chapter Presents
+                            </div>
 
-                                {/* DEVICE REGISTRATION LOCK NOTICE */}
-                                <div style={{
-                                    marginTop: "20px",
-                                    padding: "16px 18px",
-                                    background: "#f8fafc",
-                                    border: "1.5px solid #e2e8f0",
-                                    borderRadius: "14px",
-                                    display: "flex",
-                                    alignItems: "center",
-                                    gap: "12px",
-                                    textAlign: "left"
-                                }}>
-                                    <div style={{ display: "flex", alignItems: "center", justifyContent: "center", width: "38px", height: "38px", borderRadius: "10px", background: "#e2e8f0", color: "#334155", flexShrink: 0 }}>
-                                        <Lock size={18} />
-                                    </div>
-                                    <div style={{ fontSize: "13px", color: "#64748b", lineHeight: "1.45" }}>
-                                        <strong style={{ color: "#0f172a", display: "block", marginBottom: "3px" }}>
-                                            Device Registration Completed
-                                        </strong>
-                                        This device is registered for <strong>{existingSubmission.name}</strong> ({existingSubmission.registrationNumber}). Each participant must register from their own personal device to ensure valid QR verification.
-                                    </div>
+                            <h1 className="hero-main-title">
+                                EvolveX
+                            </h1>
+
+                            <div className="hero-tagline-motto">
+                                <span>Engage</span>
+                                <span className="dot" />
+                                <span>Explore</span>
+                                <span className="dot" />
+                                <span>Evolve</span>
+                            </div>
+
+                            <div className="hero-meta-strip">
+                                <div className="hero-meta-item">
+                                    <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><rect x="3" y="4" width="18" height="18" rx="2" ry="2"></rect><line x1="16" y1="2" x2="16" y2="6"></line><line x1="8" y1="2" x2="8" y2="6"></line><line x1="3" y1="10" x2="21" y2="10"></line></svg>
+                                    23-12-2026 &bull; 9:00 AM – 4:30 PM
                                 </div>
+                                <div className="hero-meta-item">
+                                    <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2"></polygon></svg>
+                                    CSE Mini Auditorium
+                                </div>
+                                <div className="hero-meta-item">
+                                    <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><path d="M12 2L2 7l10 5 10-5-10-5zM2 17l10 5 10-5M2 12l10 5 10-5"></path></svg>
+                                    1st Year Students
+                                </div>
+                            </div>
 
+                            <div className="hero-action-buttons">
+                                <button
+                                    type="button"
+                                    className="hero-details-trigger-btn"
+                                    onClick={() => {
+                                        setActiveEventTab("schedule");
+                                        const el = document.getElementById("event-guide");
+                                        if (el) {
+                                            el.scrollIntoView({ behavior: "smooth", block: "start" });
+                                        }
+                                    }}
+                                >
+                                    <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><rect x="3" y="4" width="18" height="18" rx="2" ry="2"></rect><line x1="16" y1="2" x2="16" y2="6"></line><line x1="8" y1="2" x2="8" y2="6"></line><line x1="3" y1="10" x2="21" y2="10"></line></svg>
+                                    View Event Guide &amp; Schedule &darr;
+                                </button>
+                            </div>
+                        </section>
+
+                        {/* PROGRESSIVE FORM CONTAINER */}
+                        <section className="form-section">
+                            <div className="registration-card" ref={formCardRef} id="register-flow">
+                                {/* ADMIN OFFLINE DESK BANNER */}
                                 {isOfflineDesk && (
-                                    <div style={{ marginTop: "20px" }}>
+                                    <div className="offline-desk-banner">
+                                        <div className="offline-desk-info">
+                                            <span className="offline-desk-tag" style={{ display: "inline-flex", alignItems: "center", gap: "6px" }}>
+                                                <Wrench size={13} /> Admin Mode
+                                            </span>
+                                            <strong>Offline Desk Registration (Cash Payment)</strong>
+                                            <p>Payment screenshot and UTR are bypassed. Cash collected at desk.</p>
+                                        </div>
                                         <button
                                             type="button"
-                                            className="register-another-btn"
-                                            onClick={handleAddNextParticipant}
+                                            className="offline-desk-exit-btn"
+                                            onClick={handleExitOfflineDesk}
                                         >
-                                            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><line x1="12" y1="5" x2="12" y2="19"></line><line x1="5" y1="12" x2="19" y2="12"></line></svg>
-                                            Add Next Participant
+                                            Exit Desk Mode
                                         </button>
                                     </div>
                                 )}
-                            </div>
-                        ) : (
-                            <>
-                                {/* 3-PHASE PROGRESS NAV */}
-                                <div className="stepper-nav">
-                                    <div className="stepper-line-bg" />
-                                    <div
-                                        className="stepper-line-progress"
-                                        style={{
-                                            width: currentStep === 1 ? "0%" : currentStep === 2 ? "50%" : "92%",
-                                        }}
-                                    />
 
-                                    {/* NODE 1 */}
-                                    <button
-                                        type="button"
-                                        className={`step-node ${currentStep === 1 ? "active" : "completed"}`}
-                                        onClick={() => {
-                                            setCurrentStep(1);
-                                            scrollToForm();
-                                        }}
-                                    >
-                                        <div className="step-bubble">
-                                            {currentStep > 1 ? (
-                                                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="3.2"><polyline points="20 6 9 17 4 12"></polyline></svg>
-                                            ) : (
-                                                "1"
-                                            )}
-                                        </div>
-                                        <span className="step-title">Membership</span>
-                                    </button>
-
-                                    {/* NODE 2 */}
-                                    <button
-                                        type="button"
-                                        className={`step-node ${currentStep === 2 ? "active" : currentStep > 2 ? "completed" : ""}`}
-                                        onClick={() => {
-                                            if (currentStep > 2) {
-                                                setCurrentStep(2);
-                                                scrollToForm();
-                                            }
-                                        }}
-                                        disabled={currentStep < 2}
-                                    >
-                                        <div className="step-bubble">
-                                            {currentStep > 2 ? (
-                                                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="3.2"><polyline points="20 6 9 17 4 12"></polyline></svg>
-                                            ) : (
-                                                "2"
-                                            )}
-                                        </div>
-                                        <span className="step-title">Student Details</span>
-                                    </button>
-
-                                    {/* NODE 3 */}
-                                    <button
-                                        type="button"
-                                        className={`step-node ${currentStep === 3 ? "active" : ""}`}
-                                        disabled={currentStep < 3}
-                                    >
-                                        <div className="step-bubble">3</div>
-                                        <span className="step-title">{isOfflineDesk ? "Offline Desk" : "Payment & Pass"}</span>
-                                    </button>
-                                </div>
-
-                                {/* ========================================================
-                                    PHASE 1: MEMBERSHIP CHECK & ACM ID LOOKUP
-                                ======================================================== */}
-                                {currentStep === 1 && (
-                                    <div className="step-pane">
-                                        <div className="step-header-box">
-                                            <span className="step-header-tag">Phase 01 of 03</span>
-                                            <h3 className="step-header-title">ACM Chapter Membership Check</h3>
-                                            <p className="step-header-desc">
-                                                Select your membership status to proceed.
-                                            </p>
+                                {existingSubmission ? (
+                                    <div className="already-submitted-container">
+                                        <div className="submitted-status-icon">
+                                            <svg width="32" height="32" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.8">
+                                                <polyline points="20 6 9 17 4 12"></polyline>
+                                            </svg>
                                         </div>
 
-                                        {/* CHOICE CARDS */}
-                                        <div className="membership-choice-container">
-                                            <div className="membership-choice-label">
-                                                Are you an ACM Chapter Member? <span className="req-star">*</span>
+                                        <div className="submitted-status-badge">
+                                            Registration Confirmed
+                                        </div>
+
+                                        <h2 className="submitted-heading">
+                                            You’ve registered for EvolveX!
+                                        </h2>
+
+                                        <p className="submitted-desc">
+                                            Your response is safely recorded. Here is your official pass summary:
+                                        </p>
+
+                                        {/* ATTENDANCE PASS QR CODE (NON-ACM ONLY; ACM MEMBERS USE THEIR EXISTING ACM ID QR) */}
+                                        {existingSubmission.isAcmMember ? (
+                                            <div className="pass-qr-card" style={{ padding: "20px", textAlign: "center" }}>
+                                                <div className="pass-qr-header">
+                                                    <span>Official ACM Member Entry</span>
+                                                    <span className="pass-tag">Use ACM ID / QR</span>
+                                                </div>
+                                                <div style={{ fontSize: "24px", fontWeight: "800", fontFamily: "monospace", color: "#1e40af", margin: "12px 0 8px", letterSpacing: "1px" }}>
+                                                    {existingSubmission.acmId}
+                                                </div>
+                                                <p style={{ margin: 0, fontSize: "13px", color: "#475569", lineHeight: "1.5" }}>
+                                                    Please show your <strong>official ACM Member QR / ID Card</strong> at the entry desk on 23-12-2026.
+                                                </p>
                                             </div>
-                                            <div className="membership-cards-grid">
-                                                <div
-                                                    className={`membership-card ${membershipChoice === "yes" ? "active" : ""}`}
-                                                    onClick={() => handleMembershipChoiceChange("yes")}
-                                                >
-                                                    <div className="card-radio-dot">
-                                                        {membershipChoice === "yes" && <div className="dot-inner" />}
-                                                    </div>
-                                                    <div className="card-text-block">
-                                                        <h4 style={{ display: "flex", alignItems: "center", gap: "8px" }}>
-                                                            <Star size={16} color="#f59e0b" fill="#f59e0b" /> Yes, I am an ACM Member
-                                                        </h4>
-                                                        <p>1st-Year ACM Member &bull; <strong style={{ color: "#16a34a" }}>FREE (₹0)</strong></p>
-                                                    </div>
+                                        ) : passQrDataUrl && (
+                                            <div className="pass-qr-card">
+                                                <div className="pass-qr-header">
+                                                    <span>Universal Attendance Pass</span>
+                                                    <span className="pass-tag">Scan on Event Day</span>
                                                 </div>
-
-                                                <div
-                                                    className={`membership-card ${membershipChoice === "no" ? "active" : ""}`}
-                                                    onClick={() => handleMembershipChoiceChange("no")}
-                                                >
-                                                    <div className="card-radio-dot">
-                                                        {membershipChoice === "no" && <div className="dot-inner" />}
-                                                    </div>
-                                                    <div className="card-text-block">
-                                                        <h4 style={{ display: "flex", alignItems: "center", gap: "8px" }}>
-                                                            <GraduationCap size={16} /> No, Regular Participant
-                                                        </h4>
-                                                        <p>1st-Year Student (Non-ACM) &bull; <strong style={{ color: "#2563eb" }}>₹{paymentConfig.nonAcmFee ?? 30}</strong></p>
-                                                    </div>
-                                                </div>
-                                            </div>
-                                        </div>
-
-                                        {/* IF ACM MEMBER: ACM ID + REGISTERED GMAIL VERIFICATION */}
-                                        {membershipChoice === "yes" && (
-                                            <div className="phase1-phone-container">
-                                                <div className="field">
-                                                    <label>
-                                                        <svg className="field-icon" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><rect x="3" y="4" width="18" height="16" rx="2"></rect><line x1="7" y1="8" x2="17" y2="8"></line><line x1="7" y1="12" x2="17" y2="12"></line><line x1="7" y1="16" x2="13" y2="16"></line></svg>
-                                                        ACM ID <span style={{ color: "#38bdf8", fontWeight: "600", fontSize: "12px" }}>(e.g. 26ACMXXX)</span> <span className="req-star">*</span>
-                                                    </label>
-                                                    <input
-                                                        type="text"
-                                                        name="acmId"
-                                                        value={formData.acmId}
-                                                        onChange={(e) => {
-                                                            const val = e.target.value.toUpperCase().replace(/\s+/g, "");
-                                                            setFormData((prev) => ({ ...prev, acmId: val }));
-                                                            if (error) setError("");
-                                                        }}
-                                                        placeholder="26ACMXXX"
-                                                        style={{ textTransform: "uppercase", letterSpacing: "0.5px" }}
-                                                        autoCapitalize="characters"
-                                                        autoCorrect="off"
-                                                        spellCheck="false"
-                                                        className="mobile-phone-input"
-                                                    />
-                                                </div>
-
-                                                <div className="field" style={{ marginTop: "14px" }}>
-                                                    <label>
-                                                        <svg className="field-icon" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><path d="M4 4h16c1.1 0 2 .9 2 2v12c0 1.1-.9 2-2 2H4c-1.1 0-2-.9-2-2V6c0-1.1.9-2 2-2z"></path><polyline points="22,6 12,13 2,6"></polyline></svg>
-                                                        Registered Gmail Address <span className="req-star">*</span>
-                                                    </label>
-                                                    <div className="email-input-wrapper">
-                                                        <input
-                                                            type="text"
-                                                            name="acmVerifyEmail"
-                                                            value={acmVerifyEmail}
-                                                            onChange={(e) => {
-                                                                setAcmVerifyEmail(e.target.value.trim().toLowerCase());
-                                                                if (error) setError("");
-                                                            }}
-                                                            placeholder="Enter Gmail registered with ACM ID"
-                                                            autoCapitalize="none"
-                                                            autoCorrect="off"
-                                                            spellCheck="false"
-                                                        />
-                                                        {!acmVerifyEmail.includes("@") && (
-                                                            <span className="gmail-suffix">@gmail.com</span>
-                                                        )}
-                                                    </div>
-                                                    <span className="field-helper-text" style={{ color: "#94a3b8", display: "flex", alignItems: "center", gap: "6px", marginTop: "6px" }}>
-                                                        <AlertTriangle size={14} color="#f59e0b" style={{ flexShrink: 0 }} />
-                                                        <span><strong>Note:</strong> Both your ACM ID and registered Gmail must match to verify membership and auto-fill your details.</span>
-                                                    </span>
-                                                </div>
+                                                <img src={passQrDataUrl} alt="Attendance Pass QR Code" className="pass-qr-image" />
+                                                <div className="pass-token-code">{existingSubmission.qrToken}</div>
                                             </div>
                                         )}
 
-                                        {/* ERROR NOTIFICATION */}
-                                        {error && (
-                                            <div className="error-message" style={{ margin: "16px 0 8px" }}>
-                                                {error}
+                                        <div className="submitted-receipt-card">
+                                            <div className="submitted-receipt-row">
+                                                <span className="submitted-label">Attendee Name</span>
+                                                <span className="submitted-val">{existingSubmission.name}</span>
+                                            </div>
+                                            <div className="submitted-receipt-row">
+                                                <span className="submitted-label">Registration Number</span>
+                                                <span className="submitted-val">{existingSubmission.registrationNumber}</span>
+                                            </div>
+                                            <div className="submitted-receipt-row">
+                                                <span className="submitted-label">Branch &amp; Section</span>
+                                                <span className="submitted-val">{existingSubmission.branch} - Sec {existingSubmission.section}</span>
+                                            </div>
+                                            <div className="submitted-receipt-row">
+                                                <span className="submitted-label">Category</span>
+                                                <span className="submitted-val">
+                                                    {existingSubmission.isAcmMember ? (
+                                                        <span style={{ display: "inline-flex", alignItems: "center", gap: "5px" }}>
+                                                            <Star size={14} color="#f59e0b" fill="#f59e0b" /> ACM Member (Verified)
+                                                        </span>
+                                                    ) : (
+                                                        <span style={{ display: "inline-flex", alignItems: "center", gap: "5px" }}>
+                                                            <GraduationCap size={14} /> Regular Participant
+                                                        </span>
+                                                    )}
+                                                </span>
+                                            </div>
+                                            <div className="submitted-receipt-row">
+                                                <span className="submitted-label">Payment Status</span>
+                                                <span className="submitted-val" style={{ color: "#16a34a", fontWeight: "700" }}>
+                                                    {existingSubmission.paymentMode === "Offline" ? "Offline Desk (Cash)" : existingSubmission.paymentMode === "Free" ? "Free (ACM Member)" : `Online (UPI • ₹${paymentConfig.nonAcmFee ?? 30})`}
+                                                </span>
+                                            </div>
+                                            <div className="submitted-receipt-row">
+                                                <span className="submitted-label">Email Confirmation</span>
+                                                <span className="submitted-val">{existingSubmission.email}</span>
+                                            </div>
+                                        </div>
+
+                                        <div className="submitted-notice-box">
+                                            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><circle cx="12" cy="12" r="10"></circle><line x1="12" y1="16" x2="12" y2="12"></line><line x1="12" y1="8" x2="12.01" y2="8"></line></svg>
+                                            <div>
+                                                {existingSubmission.isAcmMember ? (
+                                                    <>A confirmation email has been sent to <strong>{existingSubmission.email}</strong>. Bring your <strong>official ACM ID / QR</strong> for attendance!</>
+                                                ) : (
+                                                    <>Your personalized <strong>Attendance QR Code</strong> has also been sent to <strong>{existingSubmission.email}</strong>. Please take a screenshot of this pass!</>
+                                                )}
+                                            </div>
+                                        </div>
+
+                                        {/* DEVICE REGISTRATION LOCK NOTICE */}
+                                        <div style={{
+                                            marginTop: "20px",
+                                            padding: "16px 18px",
+                                            background: "#f8fafc",
+                                            border: "1.5px solid #e2e8f0",
+                                            borderRadius: "14px",
+                                            display: "flex",
+                                            alignItems: "center",
+                                            gap: "12px",
+                                            textAlign: "left"
+                                        }}>
+                                            <div style={{ display: "flex", alignItems: "center", justifyContent: "center", width: "38px", height: "38px", borderRadius: "10px", background: "#e2e8f0", color: "#334155", flexShrink: 0 }}>
+                                                <Lock size={18} />
+                                            </div>
+                                            <div style={{ fontSize: "13px", color: "#64748b", lineHeight: "1.45" }}>
+                                                <strong style={{ color: "#0f172a", display: "block", marginBottom: "3px" }}>
+                                                    Device Registration Completed
+                                                </strong>
+                                                This device is registered for <strong>{existingSubmission.name}</strong> ({existingSubmission.registrationNumber}). Each participant must register from their own personal device to ensure valid QR verification.
+                                            </div>
+                                        </div>
+
+                                        {isOfflineDesk && (
+                                            <div style={{ marginTop: "20px" }}>
+                                                <button
+                                                    type="button"
+                                                    className="register-another-btn"
+                                                    onClick={handleAddNextParticipant}
+                                                >
+                                                    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><line x1="12" y1="5" x2="12" y2="19"></line><line x1="5" y1="12" x2="19" y2="12"></line></svg>
+                                                    Add Next Participant
+                                                </button>
                                             </div>
                                         )}
+                                    </div>
+                                ) : (
+                                    <>
+                                        {/* 3-PHASE PROGRESS NAV */}
+                                        <div className="stepper-nav">
+                                            <div className="stepper-line-bg" />
+                                            <div
+                                                className="stepper-line-progress"
+                                                style={{
+                                                    width: currentStep === 1 ? "0%" : currentStep === 2 ? "50%" : "92%",
+                                                }}
+                                            />
 
-                                        {/* PHASE 1 ACTION BUTTON */}
-                                        <div className="step-nav-row" style={{ marginTop: "24px" }}>
+                                            {/* NODE 1 */}
                                             <button
                                                 type="button"
-                                                className="btn-nav-next"
-                                                onClick={handleNextFromPhase1}
-                                                disabled={memberLoading || !membershipChoice}
+                                                className={`step-node ${currentStep === 1 ? "active" : "completed"}`}
+                                                onClick={() => {
+                                                    setCurrentStep(1);
+                                                    scrollToForm();
+                                                }}
                                             >
-                                                {memberLoading ? (
-                                                    <span className="btn-spinner-content">
-                                                        <span className="btn-spinner" />
-                                                        Verifying ACM ID...
-                                                    </span>
-                                                ) : (
-                                                    <>
-                                                        Next &bull; Student Details
-                                                        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5"><polyline points="9 18 15 12 9 6"></polyline></svg>
-                                                    </>
-                                                )}
+                                                <div className="step-bubble">
+                                                    {currentStep > 1 ? (
+                                                        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="3.2"><polyline points="20 6 9 17 4 12"></polyline></svg>
+                                                    ) : (
+                                                        "1"
+                                                    )}
+                                                </div>
+                                                <span className="step-title">Membership</span>
+                                            </button>
+
+                                            {/* NODE 2 */}
+                                            <button
+                                                type="button"
+                                                className={`step-node ${currentStep === 2 ? "active" : currentStep > 2 ? "completed" : ""}`}
+                                                onClick={() => {
+                                                    if (currentStep > 2) {
+                                                        setCurrentStep(2);
+                                                        scrollToForm();
+                                                    }
+                                                }}
+                                                disabled={currentStep < 2}
+                                            >
+                                                <div className="step-bubble">
+                                                    {currentStep > 2 ? (
+                                                        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="3.2"><polyline points="20 6 9 17 4 12"></polyline></svg>
+                                                    ) : (
+                                                        "2"
+                                                    )}
+                                                </div>
+                                                <span className="step-title">Student Details</span>
+                                            </button>
+
+                                            {/* NODE 3 */}
+                                            <button
+                                                type="button"
+                                                className={`step-node ${currentStep === 3 ? "active" : ""}`}
+                                                disabled={currentStep < 3}
+                                            >
+                                                <div className="step-bubble">3</div>
+                                                <span className="step-title">{isOfflineDesk ? "Offline Desk" : "Payment & Pass"}</span>
                                             </button>
                                         </div>
-                                    </div>
-                                )}
 
-                                {/* ========================================================
-                                    PHASE 2: STUDENT DETAILS (AUTOFILLED OR MANUAL)
+                                        {/* ========================================================
+                                    PHASE 1: MEMBERSHIP CHECK & ACM ID LOOKUP
                                 ======================================================== */}
-                                {currentStep === 2 && (
-                                    <div className="step-pane">
-                                        <div className="step-header-box">
-                                            <span className="step-header-tag">Phase 02 of 03</span>
-                                            <h3 className="step-header-title">
-                                                {formData.isAcmMember ? "ACM Member Details" : "Student Registration Details"}
-                                            </h3>
-                                            <p className="step-header-desc">
-                                                {formData.isAcmMember
-                                                    ? "Your ACM profile is verified and auto-filled below. Only enter your College Roll Number and Section to proceed."
-                                                    : "Enter your academic and contact details for event registration."}
-                                            </p>
-                                        </div>
+                                        {currentStep === 1 && (
+                                            <div className="step-pane">
+                                                <div className="step-header-box">
+                                                    <span className="step-header-tag">Phase 01 of 03</span>
+                                                    <h3 className="step-header-title">ACM Chapter Membership Check</h3>
+                                                    <p className="step-header-desc">
+                                                        Select your membership status to proceed.
+                                                    </p>
+                                                </div>
 
-                                        {/* IF ACM MEMBER: READ-ONLY VERIFIED CARD + ROLL NO, SECTION, AND ANY MISSING FIELDS */}
-                                        {formData.isAcmMember ? (() => {
-                                            const missingMemberName = !verifiedMember?.name?.trim();
-                                            const missingMemberEmail = !verifiedMember?.email?.trim();
-                                            const missingMemberBranch = !verifiedMember?.branch?.trim() || !BRANCH_OPTIONS.includes(verifiedMember.branch.trim());
-                                            const hasAnyMissingField = missingMemberName || missingMemberEmail || missingMemberBranch;
-                                            return (
-                                            <>
-                                                <div className="verified-member-card">
-                                                    <div className="verified-card-header">
-                                                        <div className="verified-pill">
-                                                            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="3"><polyline points="20 6 9 17 4 12"></polyline></svg>
-                                                            Verified ACM Member
-                                                        </div>
+                                                {/* CHOICE CARDS */}
+                                                <div className="membership-choice-container">
+                                                    <div className="membership-choice-label">
+                                                        Are you an ACM Chapter Member? <span className="req-star">*</span>
                                                     </div>
-                                                    <div className="verified-info-grid">
-                                                        <div className="verified-info-item">
-                                                            <span className="info-label">Full Name</span>
-                                                            <span className="info-value">
-                                                                {formData.name.trim() || <span style={{ color: "#d97706", fontStyle: "italic", fontWeight: "600" }}>Not fetched &bull; fill below</span>}
-                                                            </span>
+                                                    <div className="membership-cards-grid">
+                                                        <div
+                                                            className={`membership-card ${membershipChoice === "yes" ? "active" : ""}`}
+                                                            onClick={() => handleMembershipChoiceChange("yes")}
+                                                        >
+                                                            <div className="card-radio-dot">
+                                                                {membershipChoice === "yes" && <div className="dot-inner" />}
+                                                            </div>
+                                                            <div className="card-text-block">
+                                                                <h4 style={{ display: "flex", alignItems: "center", gap: "8px" }}>
+                                                                    <Star size={16} color="#f59e0b" fill="#f59e0b" /> Yes, I am an ACM Member
+                                                                </h4>
+                                                                <p>1st-Year ACM Member &bull; <strong style={{ color: "#16a34a" }}>FREE (₹0)</strong></p>
+                                                            </div>
                                                         </div>
-                                                        <div className="verified-info-item">
-                                                            <span className="info-label">Gmail</span>
-                                                            <span className="info-value">
-                                                                {formData.email.trim() ? (
-                                                                    <>
-                                                                        {formData.email.includes("@") ? formData.email.trim().toLowerCase() : `${formData.email.trim().toLowerCase()}@gmail.com`}
-                                                                        {memberEmailChoice === "change" && !missingMemberEmail && (
-                                                                            <span style={{ fontSize: "11px", marginLeft: "6px", color: "#16a34a", fontWeight: "600" }}>(Updated)</span>
-                                                                        )}
-                                                                    </>
-                                                                ) : (
-                                                                    <span style={{ color: "#d97706", fontStyle: "italic", fontWeight: "600" }}>Not fetched &bull; fill below</span>
-                                                                )}
-                                                            </span>
+
+                                                        <div
+                                                            className={`membership-card ${membershipChoice === "no" ? "active" : ""}`}
+                                                            onClick={() => handleMembershipChoiceChange("no")}
+                                                        >
+                                                            <div className="card-radio-dot">
+                                                                {membershipChoice === "no" && <div className="dot-inner" />}
+                                                            </div>
+                                                            <div className="card-text-block">
+                                                                <h4 style={{ display: "flex", alignItems: "center", gap: "8px" }}>
+                                                                    <GraduationCap size={16} /> No, Regular Participant
+                                                                </h4>
+                                                                <p>1st-Year Student (Non-ACM) &bull; <strong style={{ color: "#2563eb" }}>₹{paymentConfig.nonAcmFee ?? 30}</strong></p>
+                                                            </div>
                                                         </div>
-                                                        <div className="verified-info-item">
-                                                            <span className="info-label">Branch</span>
-                                                            <span className="info-value">
-                                                                {formData.branch || <span style={{ color: "#d97706", fontStyle: "italic", fontWeight: "600" }}>Not fetched &bull; select below</span>}
-                                                            </span>
-                                                        </div>
-                                                        <div className="verified-info-item">
-                                                            <span className="info-label">ACM ID</span>
-                                                            <span className="info-value" style={{ fontFamily: "monospace", color: "#1e40af" }}>{formData.acmId}</span>
-                                                        </div>
-                                                    </div>
-                                                    <div className="verified-card-footer" style={{ display: "flex", alignItems: "center", justifyContent: "center", gap: "6px" }}>
-                                                        <Lock size={13} /> Verified from ACM Member Directory &bull; FREE Entry (₹0)
                                                     </div>
                                                 </div>
 
-                                                {/* EMAIL CONFIRMATION / CHANGE OPTION (ONLY IF DIRECTORY HAS EMAIL) */}
-                                                {!missingMemberEmail && (
-                                                <div style={{
-                                                    marginTop: "16px",
-                                                    padding: "16px 18px",
-                                                    background: "#ffffff",
-                                                    border: "1.5px solid #e2e8f0",
-                                                    borderRadius: "14px",
-                                                    boxShadow: "0 2px 8px rgba(0,0,0,0.03)",
-                                                    textAlign: "left"
-                                                }}>
-                                                    <div style={{ display: "flex", alignItems: "center", gap: "8px", marginBottom: "6px" }}>
-                                                        <Mail size={16} color="#2563eb" />
-                                                        <span style={{ fontSize: "13.5px", fontWeight: "700", color: "#0f172a" }}>
-                                                            Confirmation Email
-                                                        </span>
-                                                    </div>
-                                                    <p style={{ fontSize: "12.5px", color: "#64748b", margin: "0 0 12px", lineHeight: "1.45" }}>
-                                                        Your registration confirmation email will be sent to this address. Would you like to proceed with your registered directory email or change it?
-                                                    </p>
+                                                {/* IF ACM MEMBER: ACM ID + REGISTERED GMAIL VERIFICATION */}
+                                                {membershipChoice === "yes" && (
+                                                    <div className="phase1-phone-container">
+                                                        <div className="field">
+                                                            <label>
+                                                                <svg className="field-icon" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><rect x="3" y="4" width="18" height="16" rx="2"></rect><line x1="7" y1="8" x2="17" y2="8"></line><line x1="7" y1="12" x2="17" y2="12"></line><line x1="7" y1="16" x2="13" y2="16"></line></svg>
+                                                                ACM ID <span style={{ color: "#38bdf8", fontWeight: "600", fontSize: "12px" }}>(e.g. 26ACMXXX)</span> <span className="req-star">*</span>
+                                                            </label>
+                                                            <input
+                                                                type="text"
+                                                                name="acmId"
+                                                                value={formData.acmId}
+                                                                onChange={(e) => {
+                                                                    const val = e.target.value.toUpperCase().replace(/\s+/g, "");
+                                                                    setFormData((prev) => ({ ...prev, acmId: val }));
+                                                                    if (error) setError("");
+                                                                }}
+                                                                placeholder="26ACMXXX"
+                                                                style={{ textTransform: "uppercase", letterSpacing: "0.5px" }}
+                                                                autoCapitalize="characters"
+                                                                autoCorrect="off"
+                                                                spellCheck="false"
+                                                                className="mobile-phone-input"
+                                                            />
+                                                        </div>
 
-                                                    <div style={{ display: "flex", gap: "10px", flexWrap: "wrap", marginBottom: memberEmailChoice === "change" ? "12px" : "0" }}>
-                                                        <button
-                                                            type="button"
-                                                            onClick={() => {
-                                                                setMemberEmailChoice("keep");
-                                                                const dirEmail = (verifiedMember?.email || "").replace(/@.*$/, "").trim().toLowerCase();
-                                                                setFormData((prev) => ({ ...prev, email: dirEmail }));
-                                                                if (error) setError("");
-                                                            }}
-                                                            style={{
-                                                                flex: "1 1 200px",
-                                                                display: "inline-flex",
-                                                                alignItems: "center",
-                                                                gap: "8px",
-                                                                padding: "10px 14px",
-                                                                borderRadius: "10px",
-                                                                border: `1.5px solid ${memberEmailChoice === "keep" ? "#2563eb" : "#cbd5e1"}`,
-                                                                background: memberEmailChoice === "keep" ? "#eff6ff" : "#f8fafc",
-                                                                color: memberEmailChoice === "keep" ? "#1e40af" : "#334155",
-                                                                fontSize: "13px",
-                                                                fontWeight: "600",
-                                                                cursor: "pointer",
-                                                                textAlign: "left"
-                                                            }}
-                                                        >
-                                                            <CheckCircle2 size={16} color={memberEmailChoice === "keep" ? "#2563eb" : "#94a3b8"} />
-                                                            <div>
-                                                                <div>Proceed with directory Gmail</div>
-                                                                <div style={{ fontSize: "11.5px", color: "#64748b", fontWeight: "500", marginTop: "2px" }}>
-                                                                    {(verifiedMember?.email || "").includes("@") ? verifiedMember.email : `${(verifiedMember?.email || "").replace(/@.*$/, "")}@gmail.com`}
-                                                                </div>
-                                                            </div>
-                                                        </button>
-
-                                                        <button
-                                                            type="button"
-                                                            onClick={() => {
-                                                                setMemberEmailChoice("change");
-                                                                if (customMemberEmail) {
-                                                                    setFormData((prev) => ({ ...prev, email: customMemberEmail }));
-                                                                } else {
-                                                                    setFormData((prev) => ({ ...prev, email: "" }));
-                                                                }
-                                                                if (error) setError("");
-                                                            }}
-                                                            style={{
-                                                                flex: "1 1 180px",
-                                                                display: "inline-flex",
-                                                                alignItems: "center",
-                                                                gap: "8px",
-                                                                padding: "10px 14px",
-                                                                borderRadius: "10px",
-                                                                border: `1.5px solid ${memberEmailChoice === "change" ? "#2563eb" : "#cbd5e1"}`,
-                                                                background: memberEmailChoice === "change" ? "#eff6ff" : "#f8fafc",
-                                                                color: memberEmailChoice === "change" ? "#1e40af" : "#334155",
-                                                                fontSize: "13px",
-                                                                fontWeight: "600",
-                                                                cursor: "pointer",
-                                                                textAlign: "left"
-                                                            }}
-                                                        >
-                                                            <Edit3 size={16} color={memberEmailChoice === "change" ? "#2563eb" : "#94a3b8"} />
-                                                            <div>
-                                                                <div>Change Gmail address</div>
-                                                                <div style={{ fontSize: "11.5px", color: "#64748b", fontWeight: "500", marginTop: "2px" }}>
-                                                                    Use a different @gmail.com
-                                                                </div>
-                                                            </div>
-                                                        </button>
-                                                    </div>
-
-                                                    {memberEmailChoice === "change" && (
-                                                        <div style={{ marginTop: "12px", paddingTop: "12px", borderTop: "1px dashed #e2e8f0" }}>
-                                                            <label style={{ display: "block", fontSize: "12.5px", fontWeight: "700", color: "#334155", marginBottom: "6px" }}>
-                                                                Enter New Gmail Address <span style={{ color: "#ef4444" }}>*</span>
+                                                        <div className="field" style={{ marginTop: "14px" }}>
+                                                            <label>
+                                                                <svg className="field-icon" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><path d="M4 4h16c1.1 0 2 .9 2 2v12c0 1.1-.9 2-2 2H4c-1.1 0-2-.9-2-2V6c0-1.1.9-2 2-2z"></path><polyline points="22,6 12,13 2,6"></polyline></svg>
+                                                                Registered Gmail Address <span className="req-star">*</span>
                                                             </label>
                                                             <div className="email-input-wrapper">
                                                                 <input
                                                                     type="text"
-                                                                    name="memberEmailInput"
-                                                                    value={formData.email}
+                                                                    name="acmVerifyEmail"
+                                                                    value={acmVerifyEmail}
                                                                     onChange={(e) => {
-                                                                        const val = e.target.value;
-                                                                        setCustomMemberEmail(val);
-                                                                        setFormData((prev) => ({ ...prev, email: val }));
+                                                                        setAcmVerifyEmail(e.target.value.trim().toLowerCase());
                                                                         if (error) setError("");
                                                                     }}
+                                                                    placeholder="Enter Gmail registered with ACM ID"
+                                                                    autoCapitalize="none"
+                                                                    autoCorrect="off"
+                                                                    spellCheck="false"
+                                                                />
+                                                                {!acmVerifyEmail.includes("@") && (
+                                                                    <span className="gmail-suffix">@gmail.com</span>
+                                                                )}
+                                                            </div>
+                                                            <span className="field-helper-text" style={{ color: "#94a3b8", display: "flex", alignItems: "center", gap: "6px", marginTop: "6px" }}>
+                                                                <AlertTriangle size={14} color="#f59e0b" style={{ flexShrink: 0 }} />
+                                                                <span><strong>Note:</strong> Both your ACM ID and registered Gmail must match to verify membership and auto-fill your details.</span>
+                                                            </span>
+                                                        </div>
+                                                    </div>
+                                                )}
+
+                                                {/* ERROR NOTIFICATION */}
+                                                {error && (
+                                                    <div className="error-message" style={{ margin: "16px 0 8px" }}>
+                                                        {error}
+                                                    </div>
+                                                )}
+
+                                                {/* PHASE 1 ACTION BUTTON */}
+                                                <div className="step-nav-row" style={{ marginTop: "24px" }}>
+                                                    <button
+                                                        type="button"
+                                                        className="btn-nav-next"
+                                                        onClick={handleNextFromPhase1}
+                                                        disabled={memberLoading || !membershipChoice}
+                                                    >
+                                                        {memberLoading ? (
+                                                            <span className="btn-spinner-content">
+                                                                <span className="btn-spinner" />
+                                                                Verifying ACM ID...
+                                                            </span>
+                                                        ) : (
+                                                            <>
+                                                                Next &bull; Student Details
+                                                                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5"><polyline points="9 18 15 12 9 6"></polyline></svg>
+                                                            </>
+                                                        )}
+                                                    </button>
+                                                </div>
+                                            </div>
+                                        )}
+
+                                        {/* ========================================================
+                                    PHASE 2: STUDENT DETAILS (AUTOFILLED OR MANUAL)
+                                ======================================================== */}
+                                        {currentStep === 2 && (
+                                            <div className="step-pane">
+                                                <div className="step-header-box">
+                                                    <span className="step-header-tag">Phase 02 of 03</span>
+                                                    <h3 className="step-header-title">
+                                                        {formData.isAcmMember ? "ACM Member Details" : "Student Registration Details"}
+                                                    </h3>
+                                                    <p className="step-header-desc">
+                                                        {formData.isAcmMember
+                                                            ? "Your ACM profile is verified and auto-filled below. Only enter your College Roll Number and Section to proceed."
+                                                            : "Enter your academic and contact details for event registration."}
+                                                    </p>
+                                                </div>
+
+                                                {/* IF ACM MEMBER: READ-ONLY VERIFIED CARD + ROLL NO, SECTION, AND ANY MISSING FIELDS */}
+                                                {formData.isAcmMember ? (() => {
+                                                    const missingMemberName = !verifiedMember?.name?.trim();
+                                                    const missingMemberEmail = !verifiedMember?.email?.trim();
+                                                    const missingMemberBranch = !verifiedMember?.branch?.trim() || !BRANCH_OPTIONS.includes(verifiedMember.branch.trim());
+                                                    const hasAnyMissingField = missingMemberName || missingMemberEmail || missingMemberBranch;
+                                                    return (
+                                                        <>
+                                                            <div className="verified-member-card">
+                                                                <div className="verified-card-header">
+                                                                    <div className="verified-pill">
+                                                                        <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="3"><polyline points="20 6 9 17 4 12"></polyline></svg>
+                                                                        Verified ACM Member
+                                                                    </div>
+                                                                </div>
+                                                                <div className="verified-info-grid">
+                                                                    <div className="verified-info-item">
+                                                                        <span className="info-label">Full Name</span>
+                                                                        <span className="info-value">
+                                                                            {formData.name.trim() || <span style={{ color: "#d97706", fontStyle: "italic", fontWeight: "600" }}>Not fetched &bull; fill below</span>}
+                                                                        </span>
+                                                                    </div>
+                                                                    <div className="verified-info-item">
+                                                                        <span className="info-label">Gmail</span>
+                                                                        <span className="info-value">
+                                                                            {formData.email.trim() ? (
+                                                                                <>
+                                                                                    {formData.email.includes("@") ? formData.email.trim().toLowerCase() : `${formData.email.trim().toLowerCase()}@gmail.com`}
+                                                                                    {memberEmailChoice === "change" && !missingMemberEmail && (
+                                                                                        <span style={{ fontSize: "11px", marginLeft: "6px", color: "#16a34a", fontWeight: "600" }}>(Updated)</span>
+                                                                                    )}
+                                                                                </>
+                                                                            ) : (
+                                                                                <span style={{ color: "#d97706", fontStyle: "italic", fontWeight: "600" }}>Not fetched &bull; fill below</span>
+                                                                            )}
+                                                                        </span>
+                                                                    </div>
+                                                                    <div className="verified-info-item">
+                                                                        <span className="info-label">Branch</span>
+                                                                        <span className="info-value">
+                                                                            {formData.branch || <span style={{ color: "#d97706", fontStyle: "italic", fontWeight: "600" }}>Not fetched &bull; select below</span>}
+                                                                        </span>
+                                                                    </div>
+                                                                    <div className="verified-info-item">
+                                                                        <span className="info-label">ACM ID</span>
+                                                                        <span className="info-value" style={{ fontFamily: "monospace", color: "#1e40af" }}>{formData.acmId}</span>
+                                                                    </div>
+                                                                </div>
+                                                                <div className="verified-card-footer" style={{ display: "flex", alignItems: "center", justifyContent: "center", gap: "6px" }}>
+                                                                    <Lock size={13} /> Verified from ACM Member Directory &bull; FREE Entry (₹0)
+                                                                </div>
+                                                            </div>
+
+                                                            {/* EMAIL CONFIRMATION / CHANGE OPTION (ONLY IF DIRECTORY HAS EMAIL) */}
+                                                            {!missingMemberEmail && (
+                                                                <div style={{
+                                                                    marginTop: "16px",
+                                                                    padding: "16px 18px",
+                                                                    background: "#ffffff",
+                                                                    border: "1.5px solid #e2e8f0",
+                                                                    borderRadius: "14px",
+                                                                    boxShadow: "0 2px 8px rgba(0,0,0,0.03)",
+                                                                    textAlign: "left"
+                                                                }}>
+                                                                    <div style={{ display: "flex", alignItems: "center", gap: "8px", marginBottom: "6px" }}>
+                                                                        <Mail size={16} color="#2563eb" />
+                                                                        <span style={{ fontSize: "13.5px", fontWeight: "700", color: "#0f172a" }}>
+                                                                            Confirmation Email
+                                                                        </span>
+                                                                    </div>
+                                                                    <p style={{ fontSize: "12.5px", color: "#64748b", margin: "0 0 12px", lineHeight: "1.45" }}>
+                                                                        Your registration confirmation email will be sent to this address. Would you like to proceed with your registered directory email or change it?
+                                                                    </p>
+
+                                                                    <div style={{ display: "flex", gap: "10px", flexWrap: "wrap", marginBottom: memberEmailChoice === "change" ? "12px" : "0" }}>
+                                                                        <button
+                                                                            type="button"
+                                                                            onClick={() => {
+                                                                                setMemberEmailChoice("keep");
+                                                                                const dirEmail = (verifiedMember?.email || "").replace(/@.*$/, "").trim().toLowerCase();
+                                                                                setFormData((prev) => ({ ...prev, email: dirEmail }));
+                                                                                if (error) setError("");
+                                                                            }}
+                                                                            style={{
+                                                                                flex: "1 1 200px",
+                                                                                display: "inline-flex",
+                                                                                alignItems: "center",
+                                                                                gap: "8px",
+                                                                                padding: "10px 14px",
+                                                                                borderRadius: "10px",
+                                                                                border: `1.5px solid ${memberEmailChoice === "keep" ? "#2563eb" : "#cbd5e1"}`,
+                                                                                background: memberEmailChoice === "keep" ? "#eff6ff" : "#f8fafc",
+                                                                                color: memberEmailChoice === "keep" ? "#1e40af" : "#334155",
+                                                                                fontSize: "13px",
+                                                                                fontWeight: "600",
+                                                                                cursor: "pointer",
+                                                                                textAlign: "left"
+                                                                            }}
+                                                                        >
+                                                                            <CheckCircle2 size={16} color={memberEmailChoice === "keep" ? "#2563eb" : "#94a3b8"} />
+                                                                            <div>
+                                                                                <div>Proceed with directory Gmail</div>
+                                                                                <div style={{ fontSize: "11.5px", color: "#64748b", fontWeight: "500", marginTop: "2px" }}>
+                                                                                    {(verifiedMember?.email || "").includes("@") ? verifiedMember.email : `${(verifiedMember?.email || "").replace(/@.*$/, "")}@gmail.com`}
+                                                                                </div>
+                                                                            </div>
+                                                                        </button>
+
+                                                                        <button
+                                                                            type="button"
+                                                                            onClick={() => {
+                                                                                setMemberEmailChoice("change");
+                                                                                if (customMemberEmail) {
+                                                                                    setFormData((prev) => ({ ...prev, email: customMemberEmail }));
+                                                                                } else {
+                                                                                    setFormData((prev) => ({ ...prev, email: "" }));
+                                                                                }
+                                                                                if (error) setError("");
+                                                                            }}
+                                                                            style={{
+                                                                                flex: "1 1 180px",
+                                                                                display: "inline-flex",
+                                                                                alignItems: "center",
+                                                                                gap: "8px",
+                                                                                padding: "10px 14px",
+                                                                                borderRadius: "10px",
+                                                                                border: `1.5px solid ${memberEmailChoice === "change" ? "#2563eb" : "#cbd5e1"}`,
+                                                                                background: memberEmailChoice === "change" ? "#eff6ff" : "#f8fafc",
+                                                                                color: memberEmailChoice === "change" ? "#1e40af" : "#334155",
+                                                                                fontSize: "13px",
+                                                                                fontWeight: "600",
+                                                                                cursor: "pointer",
+                                                                                textAlign: "left"
+                                                                            }}
+                                                                        >
+                                                                            <Edit3 size={16} color={memberEmailChoice === "change" ? "#2563eb" : "#94a3b8"} />
+                                                                            <div>
+                                                                                <div>Change Gmail address</div>
+                                                                                <div style={{ fontSize: "11.5px", color: "#64748b", fontWeight: "500", marginTop: "2px" }}>
+                                                                                    Use a different @gmail.com
+                                                                                </div>
+                                                                            </div>
+                                                                        </button>
+                                                                    </div>
+
+                                                                    {memberEmailChoice === "change" && (
+                                                                        <div style={{ marginTop: "12px", paddingTop: "12px", borderTop: "1px dashed #e2e8f0" }}>
+                                                                            <label style={{ display: "block", fontSize: "12.5px", fontWeight: "700", color: "#334155", marginBottom: "6px" }}>
+                                                                                Enter New Gmail Address <span style={{ color: "#ef4444" }}>*</span>
+                                                                            </label>
+                                                                            <div className="email-input-wrapper">
+                                                                                <input
+                                                                                    type="text"
+                                                                                    name="memberEmailInput"
+                                                                                    value={formData.email}
+                                                                                    onChange={(e) => {
+                                                                                        const val = e.target.value;
+                                                                                        setCustomMemberEmail(val);
+                                                                                        setFormData((prev) => ({ ...prev, email: val }));
+                                                                                        if (error) setError("");
+                                                                                    }}
+                                                                                    placeholder="e.g. yourname or yourname@gmail.com"
+                                                                                    autoCapitalize="none"
+                                                                                    autoCorrect="off"
+                                                                                    spellCheck="false"
+                                                                                    required
+                                                                                />
+                                                                                {!formData.email.includes("@") && (
+                                                                                    <span className="gmail-suffix">@gmail.com</span>
+                                                                                )}
+                                                                            </div>
+                                                                            <span className="field-helper-text" style={{ color: "#94a3b8", display: "block", marginTop: "5px", fontSize: "11.5px" }}>
+                                                                                Your confirmation email will be delivered to: <strong>{formData.email.trim() ? (formData.email.includes("@") ? formData.email.trim().toLowerCase() : `${formData.email.trim().toLowerCase()}@gmail.com`) : "..."}</strong>
+                                                                            </span>
+                                                                        </div>
+                                                                    )}
+                                                                </div>
+                                                            )}
+
+                                                            <div className="remaining-fields-notice">
+                                                                <strong>
+                                                                    {hasAnyMissingField
+                                                                        ? "Some profile details were not found — please fill them in along with your college roll number and section:"
+                                                                        : "Please provide your college roll number and section:"}
+                                                                </strong>
+                                                            </div>
+
+                                                            {/* DYNAMIC INPUTS FOR ANY MISSING PROFILE FIELDS (SAME STYLE AS NON-ACM) */}
+                                                            {missingMemberName && (
+                                                                <div className="field">
+                                                                    <label>
+                                                                        <svg className="field-icon" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"></path><circle cx="12" cy="7" r="4"></circle></svg>
+                                                                        Full Name <span className="req-star">*</span>
+                                                                    </label>
+                                                                    <input
+                                                                        type="text"
+                                                                        name="name"
+                                                                        value={formData.name}
+                                                                        onChange={handleChange}
+                                                                        placeholder="Enter your full name"
+                                                                        required
+                                                                    />
+                                                                </div>
+                                                            )}
+
+                                                            {missingMemberEmail && (
+                                                                <div className="field">
+                                                                    <label>
+                                                                        <svg className="field-icon" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><path d="M4 4h16c1.1 0 2 .9 2 2v12c0 1.1-.9 2-2 2H4c-1.1 0-2-.9-2-2V6c0-1.1.9-2 2-2z"></path><polyline points="22,6 12,13 2,6"></polyline></svg>
+                                                                        Gmail Address <span className="req-star">*</span>
+                                                                    </label>
+                                                                    <div className="email-input-wrapper">
+                                                                        <input
+                                                                            type="text"
+                                                                            name="email"
+                                                                            value={formData.email}
+                                                                            onChange={handleChange}
+                                                                            placeholder="e.g. yourname or yourname@gmail.com"
+                                                                            autoCapitalize="none"
+                                                                            autoCorrect="off"
+                                                                            spellCheck="false"
+                                                                            required
+                                                                        />
+                                                                        {!formData.email.includes("@") && (
+                                                                            <span className="gmail-suffix">@gmail.com</span>
+                                                                        )}
+                                                                    </div>
+                                                                </div>
+                                                            )}
+
+                                                            {missingMemberBranch && (
+                                                                <div className="field">
+                                                                    <label>
+                                                                        <svg className="field-icon" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><path d="M22 10v6M2 10l10-5 10 5-10 5z"></path><path d="M6 12v5c3 3 9 3 12 0v-5"></path></svg>
+                                                                        Branch <span className="req-star">*</span>
+                                                                    </label>
+                                                                    <select
+                                                                        name="branch"
+                                                                        value={formData.branch}
+                                                                        onChange={handleChange}
+                                                                        required
+                                                                    >
+                                                                        <option value="">Select Branch</option>
+                                                                        {BRANCH_OPTIONS.map((branch) => (
+                                                                            <option key={branch} value={branch}>
+                                                                                {branch}
+                                                                            </option>
+                                                                        ))}
+                                                                    </select>
+                                                                </div>
+                                                            )}
+
+                                                            <div className="grid-2-col">
+                                                                {/* COLLEGE ROLL NO */}
+                                                                <div className="field">
+                                                                    <label>
+                                                                        <svg className="field-icon" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><rect x="3" y="4" width="18" height="16" rx="2"></rect><line x1="7" y1="8" x2="17" y2="8"></line><line x1="7" y1="12" x2="17" y2="12"></line><line x1="7" y1="16" x2="13" y2="16"></line></svg>
+                                                                        College Roll Number (Reg No) <span className="req-star">*</span>
+                                                                    </label>
+                                                                    <input
+                                                                        type="text"
+                                                                        name="registrationNumber"
+                                                                        value={formData.registrationNumber}
+                                                                        onChange={handleChange}
+                                                                        placeholder="e.g. 26B91A05XX"
+                                                                        style={{ textTransform: "uppercase" }}
+                                                                        required
+                                                                    />
+                                                                </div>
+
+                                                                {/* SECTION */}
+                                                                <div className="field">
+                                                                    <label>
+                                                                        <svg className="field-icon" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><rect x="3" y="3" width="18" height="18" rx="2"></rect><line x1="9" y1="3" x2="9" y2="21"></line></svg>
+                                                                        Section <span className="req-star">*</span>
+                                                                    </label>
+                                                                    <select
+                                                                        name="section"
+                                                                        value={formData.section}
+                                                                        onChange={handleChange}
+                                                                        required
+                                                                    >
+                                                                        <option value="">Select Section</option>
+                                                                        {SECTION_OPTIONS.map((sec) => (
+                                                                            <option key={sec} value={sec}>
+                                                                                Section {sec}
+                                                                            </option>
+                                                                        ))}
+                                                                    </select>
+                                                                </div>
+                                                            </div>
+                                                        </>
+                                                    );
+                                                })() : (
+                                                    /* NON-MEMBER: MANUAL INPUTS */
+                                                    <>
+                                                        <div className="field">
+                                                            <label>
+                                                                <svg className="field-icon" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"></path><circle cx="12" cy="7" r="4"></circle></svg>
+                                                                Full Name <span className="req-star">*</span>
+                                                            </label>
+                                                            <input
+                                                                type="text"
+                                                                name="name"
+                                                                value={formData.name}
+                                                                onChange={handleChange}
+                                                                placeholder="e.g. Gopala Krishna Saketh"
+                                                                required
+                                                            />
+                                                        </div>
+
+                                                        <div className="field">
+                                                            <label>
+                                                                <svg className="field-icon" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><path d="M4 4h16c1.1 0 2 .9 2 2v12c0 1.1-.9 2-2 2H4c-1.1 0-2-.9-2-2V6c0-1.1.9-2 2-2z"></path><polyline points="22,6 12,13 2,6"></polyline></svg>
+                                                                Gmail Address <span className="req-star">*</span>
+                                                            </label>
+                                                            <div className="email-input-wrapper">
+                                                                <input
+                                                                    type="text"
+                                                                    name="email"
+                                                                    value={formData.email}
+                                                                    onChange={handleChange}
                                                                     placeholder="e.g. yourname or yourname@gmail.com"
                                                                     autoCapitalize="none"
                                                                     autoCorrect="off"
@@ -1876,544 +2164,385 @@ export default function App() {
                                                                     <span className="gmail-suffix">@gmail.com</span>
                                                                 )}
                                                             </div>
-                                                            <span className="field-helper-text" style={{ color: "#94a3b8", display: "block", marginTop: "5px", fontSize: "11.5px" }}>
-                                                                Your confirmation email will be delivered to: <strong>{formData.email.trim() ? (formData.email.includes("@") ? formData.email.trim().toLowerCase() : `${formData.email.trim().toLowerCase()}@gmail.com`) : "..."}</strong>
+                                                            <span className="field-helper-text" style={{ color: "#94a3b8", display: "block", marginTop: "5px", fontSize: "12px" }}>
+                                                                Enter your Gmail username or your full @gmail.com address.
                                                             </span>
                                                         </div>
-                                                    )}
-                                                </div>
-                                                )}
 
-                                                <div className="remaining-fields-notice">
-                                                    <strong>
-                                                        {hasAnyMissingField
-                                                            ? "Some profile details were not found — please fill them in along with your college roll number and section:"
-                                                            : "Please provide your college roll number and section:"}
-                                                    </strong>
-                                                </div>
-
-                                                {/* DYNAMIC INPUTS FOR ANY MISSING PROFILE FIELDS (SAME STYLE AS NON-ACM) */}
-                                                {missingMemberName && (
-                                                    <div className="field">
-                                                        <label>
-                                                            <svg className="field-icon" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"></path><circle cx="12" cy="7" r="4"></circle></svg>
-                                                            Full Name <span className="req-star">*</span>
-                                                        </label>
-                                                        <input
-                                                            type="text"
-                                                            name="name"
-                                                            value={formData.name}
-                                                            onChange={handleChange}
-                                                            placeholder="Enter your full name"
-                                                            required
-                                                        />
-                                                    </div>
-                                                )}
-
-                                                {missingMemberEmail && (
-                                                    <div className="field">
-                                                        <label>
-                                                            <svg className="field-icon" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><path d="M4 4h16c1.1 0 2 .9 2 2v12c0 1.1-.9 2-2 2H4c-1.1 0-2-.9-2-2V6c0-1.1.9-2 2-2z"></path><polyline points="22,6 12,13 2,6"></polyline></svg>
-                                                            Gmail Address <span className="req-star">*</span>
-                                                        </label>
-                                                        <div className="email-input-wrapper">
+                                                        <div className="field">
+                                                            <label>
+                                                                <svg className="field-icon" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><path d="M22 16.92v3a2 2 0 0 1-2.18 2 19.79 19.79 0 0 1-8.63-3.07 19.5 19.5 0 0 1-6-6 19.79 19.79 0 0 1-3.07-8.67A2 2 0 0 1 4.11 2h3a2 2 0 0 1 2 1.72 12.84 12.84 0 0 0 .7 2.81 2 2 0 0 1-.45 2.11L8.09 9.91a16 16 0 0 0 6 6l1.27-1.27a2 2 0 0 1 2.11-.45 12.84 12.84 0 0 0 2.81.7A2 2 0 0 1 22 16.92z"></path></svg>
+                                                                WhatsApp Number <span className="req-star">*</span>
+                                                            </label>
                                                             <input
-                                                                type="text"
-                                                                name="email"
-                                                                value={formData.email}
-                                                                onChange={handleChange}
-                                                                placeholder="e.g. yourname or yourname@gmail.com"
-                                                                autoCapitalize="none"
-                                                                autoCorrect="off"
-                                                                spellCheck="false"
+                                                                type="tel"
+                                                                name="whatsappNumber"
+                                                                value={formData.whatsappNumber}
+                                                                onChange={(e) => {
+                                                                    const val = e.target.value.replace(/\D/g, "").slice(0, 10);
+                                                                    setFormData((prev) => ({ ...prev, whatsappNumber: val }));
+                                                                    if (error) setError("");
+                                                                }}
+                                                                placeholder="10-digit mobile number"
+                                                                pattern="[0-9]{10}"
+                                                                maxLength="10"
                                                                 required
                                                             />
-                                                            {!formData.email.includes("@") && (
-                                                                <span className="gmail-suffix">@gmail.com</span>
-                                                            )}
                                                         </div>
-                                                    </div>
-                                                )}
 
-                                                {missingMemberBranch && (
-                                                    <div className="field">
-                                                        <label>
-                                                            <svg className="field-icon" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><path d="M22 10v6M2 10l10-5 10 5-10 5z"></path><path d="M6 12v5c3 3 9 3 12 0v-5"></path></svg>
-                                                            Branch <span className="req-star">*</span>
-                                                        </label>
-                                                        <select
-                                                            name="branch"
-                                                            value={formData.branch}
-                                                            onChange={handleChange}
-                                                            required
-                                                        >
-                                                            <option value="">Select Branch</option>
-                                                            {BRANCH_OPTIONS.map((branch) => (
-                                                                <option key={branch} value={branch}>
-                                                                    {branch}
-                                                                </option>
-                                                            ))}
-                                                        </select>
-                                                    </div>
-                                                )}
-
-                                                <div className="grid-2-col">
-                                                    {/* COLLEGE ROLL NO */}
-                                                    <div className="field">
-                                                        <label>
-                                                            <svg className="field-icon" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><rect x="3" y="4" width="18" height="16" rx="2"></rect><line x1="7" y1="8" x2="17" y2="8"></line><line x1="7" y1="12" x2="17" y2="12"></line><line x1="7" y1="16" x2="13" y2="16"></line></svg>
-                                                            College Roll Number (Reg No) <span className="req-star">*</span>
-                                                        </label>
-                                                        <input
-                                                            type="text"
-                                                            name="registrationNumber"
-                                                            value={formData.registrationNumber}
-                                                            onChange={handleChange}
-                                                            placeholder="e.g. 26B91A05XX"
-                                                            style={{ textTransform: "uppercase" }}
-                                                            required
-                                                        />
-                                                    </div>
-
-                                                    {/* SECTION */}
-                                                    <div className="field">
-                                                        <label>
-                                                            <svg className="field-icon" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><rect x="3" y="3" width="18" height="18" rx="2"></rect><line x1="9" y1="3" x2="9" y2="21"></line></svg>
-                                                            Section <span className="req-star">*</span>
-                                                        </label>
-                                                        <select
-                                                            name="section"
-                                                            value={formData.section}
-                                                            onChange={handleChange}
-                                                            required
-                                                        >
-                                                            <option value="">Select Section</option>
-                                                            {SECTION_OPTIONS.map((sec) => (
-                                                                <option key={sec} value={sec}>
-                                                                    Section {sec}
-                                                                </option>
-                                                            ))}
-                                                        </select>
-                                                    </div>
-                                                </div>
-                                            </>
-                                            );
-                                        })() : (
-                                            /* NON-MEMBER: MANUAL INPUTS */
-                                            <>
-                                                <div className="field">
-                                                    <label>
-                                                        <svg className="field-icon" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"></path><circle cx="12" cy="7" r="4"></circle></svg>
-                                                        Full Name <span className="req-star">*</span>
-                                                    </label>
-                                                    <input
-                                                        type="text"
-                                                        name="name"
-                                                        value={formData.name}
-                                                        onChange={handleChange}
-                                                        placeholder="e.g. Gopala Krishna Saketh"
-                                                        required
-                                                    />
-                                                </div>
-
-                                                <div className="field">
-                                                    <label>
-                                                        <svg className="field-icon" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><path d="M4 4h16c1.1 0 2 .9 2 2v12c0 1.1-.9 2-2 2H4c-1.1 0-2-.9-2-2V6c0-1.1.9-2 2-2z"></path><polyline points="22,6 12,13 2,6"></polyline></svg>
-                                                        Gmail Address <span className="req-star">*</span>
-                                                    </label>
-                                                    <div className="email-input-wrapper">
-                                                        <input
-                                                            type="text"
-                                                            name="email"
-                                                            value={formData.email}
-                                                            onChange={handleChange}
-                                                            placeholder="e.g. yourname or yourname@gmail.com"
-                                                            autoCapitalize="none"
-                                                            autoCorrect="off"
-                                                            spellCheck="false"
-                                                            required
-                                                        />
-                                                        {!formData.email.includes("@") && (
-                                                            <span className="gmail-suffix">@gmail.com</span>
-                                                        )}
-                                                    </div>
-                                                    <span className="field-helper-text" style={{ color: "#94a3b8", display: "block", marginTop: "5px", fontSize: "12px" }}>
-                                                        Enter your Gmail username or your full @gmail.com address.
-                                                    </span>
-                                                </div>
-
-                                                <div className="field">
-                                                    <label>
-                                                        <svg className="field-icon" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><path d="M22 16.92v3a2 2 0 0 1-2.18 2 19.79 19.79 0 0 1-8.63-3.07 19.5 19.5 0 0 1-6-6 19.79 19.79 0 0 1-3.07-8.67A2 2 0 0 1 4.11 2h3a2 2 0 0 1 2 1.72 12.84 12.84 0 0 0 .7 2.81 2 2 0 0 1-.45 2.11L8.09 9.91a16 16 0 0 0 6 6l1.27-1.27a2 2 0 0 1 2.11-.45 12.84 12.84 0 0 0 2.81.7A2 2 0 0 1 22 16.92z"></path></svg>
-                                                        WhatsApp Number <span className="req-star">*</span>
-                                                    </label>
-                                                    <input
-                                                        type="tel"
-                                                        name="whatsappNumber"
-                                                        value={formData.whatsappNumber}
-                                                        onChange={(e) => {
-                                                            const val = e.target.value.replace(/\D/g, "").slice(0, 10);
-                                                            setFormData((prev) => ({ ...prev, whatsappNumber: val }));
-                                                            if (error) setError("");
-                                                        }}
-                                                        placeholder="10-digit mobile number"
-                                                        pattern="[0-9]{10}"
-                                                        maxLength="10"
-                                                        required
-                                                    />
-                                                </div>
-
-                                                <div className="grid-2-col">
-                                                    <div className="field">
-                                                        <label>
-                                                            <svg className="field-icon" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><rect x="3" y="4" width="18" height="16" rx="2"></rect><line x1="7" y1="8" x2="17" y2="8"></line><line x1="7" y1="12" x2="17" y2="12"></line><line x1="7" y1="16" x2="13" y2="16"></line></svg>
-                                                            College Roll Number <span className="req-star">*</span>
-                                                        </label>
-                                                        <input
-                                                            type="text"
-                                                            name="registrationNumber"
-                                                            value={formData.registrationNumber}
-                                                            onChange={handleChange}
-                                                            placeholder="e.g. 26B91A05XX"
-                                                            style={{ textTransform: "uppercase" }}
-                                                            required
-                                                        />
-                                                    </div>
-
-                                                    <div className="field">
-                                                        <label>
-                                                            <svg className="field-icon" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><rect x="3" y="3" width="18" height="18" rx="2"></rect><line x1="9" y1="3" x2="9" y2="21"></line></svg>
-                                                            Section <span className="req-star">*</span>
-                                                        </label>
-                                                        <select
-                                                            name="section"
-                                                            value={formData.section}
-                                                            onChange={handleChange}
-                                                            required
-                                                        >
-                                                            <option value="">Select Section</option>
-                                                            {SECTION_OPTIONS.map((sec) => (
-                                                                <option key={sec} value={sec}>
-                                                                    Section {sec}
-                                                                </option>
-                                                            ))}
-                                                        </select>
-                                                    </div>
-                                                </div>
-
-                                                <div className="field">
-                                                    <label>
-                                                        <svg className="field-icon" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><path d="M22 10v6M2 10l10-5 10 5-10 5z"></path><path d="M6 12v5c3 3 9 3 12 0v-5"></path></svg>
-                                                        Branch <span className="req-star">*</span>
-                                                    </label>
-                                                    <select
-                                                        name="branch"
-                                                        value={formData.branch}
-                                                        onChange={handleChange}
-                                                        required
-                                                    >
-                                                        <option value="">Select Branch</option>
-                                                        {BRANCH_OPTIONS.map((branch) => (
-                                                            <option key={branch} value={branch}>
-                                                                {branch}
-                                                            </option>
-                                                        ))}
-                                                    </select>
-                                                </div>
-                                            </>
-                                        )}
-                                        {/* ERROR NOTIFICATION */}
-                                        {error && (
-                                            <div className="error-message" style={{ margin: "16px 0 8px" }}>
-                                                {error}
-                                            </div>
-                                        )}
-
-                                        {/* STEP 2 ACTION BUTTONS */}
-                                        <div className="step-nav-row" style={{ marginTop: "24px" }}>
-                                            <button
-                                                type="button"
-                                                className="btn-nav-back"
-                                                onClick={() => {
-                                                    setError("");
-                                                    setCurrentStep(1);
-                                                    scrollToForm();
-                                                }}
-                                            >
-                                                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5"><polyline points="15 18 9 12 15 6"></polyline></svg>
-                                                Back to Membership
-                                            </button>
-
-                                            <button
-                                                type="button"
-                                                className="btn-nav-next"
-                                                onClick={handleNextFromPhase2}
-                                            >
-                                                {isOfflineDesk ? "Continue to Offline Desk" : formData.isAcmMember ? "Continue to Confirmation (Free)" : `Continue to Payment (₹${paymentConfig.nonAcmFee ?? 30})`}
-                                                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5"><polyline points="9 18 15 12 9 6"></polyline></svg>
-                                            </button>
-                                        </div>
-                                    </div>
-                                )}
-
-                                {/* ========================================================
-                                    PHASE 3: PAYMENT, SCREENSHOT & UTR ID SUBMISSION
-                                ======================================================== */}
-                                {currentStep === 3 && (
-                                    <form onSubmit={handleSubmit} noValidate className="step-pane">
-                                        <div className="step-header-box">
-                                            <span className="step-header-tag">Phase 03 of 03</span>
-                                            <h3 className="step-header-title">
-                                                {isOfflineDesk ? "Admin Offline Desk Confirmation" : formData.isAcmMember ? "Free Registration Confirmation" : "Registration Payment & Confirmation"}
-                                            </h3>
-                                            <p className="step-header-desc">
-                                                {isOfflineDesk
-                                                    ? (formData.isAcmMember ? "Verify ACM member details and issue free attendance pass." : "Verify cash receipt and issue attendance pass.")
-                                                    : formData.isAcmMember
-                                                    ? "Verified ACM members attend EvolveX for FREE — no payment required!"
-                                                    : `Scan the UPI QR to pay ₹${paymentConfig.nonAcmFee ?? 30}, upload payment proof, and receive your attendance pass.`}
-                                            </p>
-                                        </div>
-
-                                        {isOfflineDesk && (
-                                            <div style={{
-                                                background: "#eff6ff",
-                                                border: "1.5px solid #bfdbfe",
-                                                borderRadius: "14px",
-                                                padding: "14px 18px",
-                                                marginBottom: "20px",
-                                                textAlign: "center"
-                                            }}>
-                                                <div style={{ fontSize: "14px", fontWeight: "800", color: "#1e40af" }}>
-                                                    {formData.isAcmMember ? "Offline Desk • Free ACM Entry" : "Offline Desk • Cash Collection"}
-                                                </div>
-                                                <div style={{ fontSize: "13px", color: "#475569", marginTop: "4px" }}>
-                                                    {formData.isAcmMember
-                                                        ? <>Issuing pass for <strong>{formData.name}</strong> ({formData.registrationNumber}) &bull; <strong style={{ color: "#16a34a" }}>FREE (₹0 — ACM Member)</strong></>
-                                                        : <>Collecting for <strong>{formData.name}</strong> ({formData.registrationNumber}) &bull; ₹{paymentConfig.nonAcmFee ?? 30} Cash</>}
-                                                </div>
-                                            </div>
-                                        )}
-
-                                        {/* FREE REGISTRATION CARD FOR VERIFIED ACM MEMBERS */}
-                                        {!isOfflineDesk && formData.isAcmMember && (
-                                            <div style={{
-                                                background: "linear-gradient(135deg, #f0fdf4 0%, #dcfce7 100%)",
-                                                border: "1.5px solid #86efac",
-                                                borderRadius: "16px",
-                                                padding: "24px 20px",
-                                                marginBottom: "20px",
-                                                textAlign: "center"
-                                            }}>
-                                                <div style={{
-                                                    display: "inline-flex",
-                                                    alignItems: "center",
-                                                    gap: "6px",
-                                                    background: "#16a34a",
-                                                    color: "#ffffff",
-                                                    fontSize: "12px",
-                                                    fontWeight: "800",
-                                                    textTransform: "uppercase",
-                                                    letterSpacing: "1px",
-                                                    padding: "5px 14px",
-                                                    borderRadius: "9999px",
-                                                    marginBottom: "12px"
-                                                }}>
-                                                    <CheckCircle2 size={14} /> Free Entry — ₹0
-                                                </div>
-                                                <h4 style={{ fontSize: "18px", fontWeight: "800", color: "#14532d", margin: "0 0 6px" }}>
-                                                    No Payment Required for ACM Members!
-                                                </h4>
-                                                <p style={{ fontSize: "13.5px", color: "#166534", margin: 0, lineHeight: "1.55" }}>
-                                                    As a verified ACM Chapter Member, <strong>{formData.name}</strong> ({formData.registrationNumber}) can register for <strong>EvolveX</strong> completely free. Confirm the declaration below to generate your Attendance QR Pass.
-                                                </p>
-                                            </div>
-                                        )}
-
-                                        {/* ONLINE FLOW (NON-ACM ₹30): QR CODE & PAYMENT UPLOADER */}
-                                        {!isOfflineDesk && !formData.isAcmMember && (
-                                            <>
-                                                {/* PAYMENT QR CARD */}
-                                                <div className="payment-qr-card">
-                                                    <h4>Scan &amp; Pay via UPI</h4>
-                                                    <p className="payment-subtext">
-                                                        Google Pay &bull; PhonePe &bull; Paytm &bull; BHIM
-                                                    </p>
-
-                                                    <div className="upi-badge-row">
-                                                        <span className="upi-qr-badge">Pay ₹{paymentConfig.nonAcmFee ?? 30} via UPI</span>
-                                                    </div>
-
-                                                    <div className="upi-qr-display-box">
-                                                        {paymentConfig.qrNonAcmUrl ? (
-                                                             <img
-                                                                 src={paymentConfig.qrNonAcmUrl}
-                                                                 alt="UPI Payment QR Code"
-                                                                 className="upi-qr-img"
-                                                                 style={{ objectFit: "contain", borderRadius: "12px" }}
-                                                             />
-                                                         ) : upiQrDataUrl ? (
-                                                            <img src={upiQrDataUrl} alt="UPI QR Code" className="upi-qr-img" />
-                                                        ) : (
-                                                            <div className="upi-qr-placeholder">Generating UPI QR...</div>
-                                                        )}
-
-                                                    </div>
-
-                                                    <p className="upi-note">
-                                                        Scan &amp; pay <strong>₹{paymentConfig.nonAcmFee ?? 30}</strong> via any UPI app, copy the 12-digit UTR ID, and upload screenshot below.
-                                                    </p>
-                                                </div>
-
-                                                {/* PAYMENT SCREENSHOT UPLOADER */}
-                                                <div className="file-upload-block">
-                                                    <label>
-                                                        <span>
-                                                            Payment Transaction Screenshot <span className="req-star">*</span>
-                                                        </span>
-                                                        <span className="file-size-badge">Max 10 MB</span>
-                                                    </label>
-
-                                                    <input
-                                                        type="file"
-                                                        accept="image/png, image/jpeg, image/jpg, image/webp"
-                                                        ref={paymentFileInputRef}
-                                                        style={{ display: "none" }}
-                                                        onChange={handlePaymentScreenshotChange}
-                                                    />
-
-                                                    {!previews.payment ? (
-                                                        <div
-                                                            className="file-dropzone"
-                                                            onClick={() => paymentFileInputRef.current?.click()}
-                                                        >
-                                                            <svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><rect x="3" y="3" width="18" height="18" rx="2"></rect><circle cx="8.5" cy="8.5" r="1.5"></circle><polyline points="21 15 16 10 5 21"></polyline></svg>
-                                                            <div className="file-dropzone-prompt">
-                                                                <strong>Tap to upload</strong> PhonePe / UPI screenshot
+                                                        <div className="grid-2-col">
+                                                            <div className="field">
+                                                                <label>
+                                                                    <svg className="field-icon" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><rect x="3" y="4" width="18" height="16" rx="2"></rect><line x1="7" y1="8" x2="17" y2="8"></line><line x1="7" y1="12" x2="17" y2="12"></line><line x1="7" y1="16" x2="13" y2="16"></line></svg>
+                                                                    College Roll Number <span className="req-star">*</span>
+                                                                </label>
+                                                                <input
+                                                                    type="text"
+                                                                    name="registrationNumber"
+                                                                    value={formData.registrationNumber}
+                                                                    onChange={handleChange}
+                                                                    placeholder="e.g. 26B91A05XX"
+                                                                    style={{ textTransform: "uppercase" }}
+                                                                    required
+                                                                />
                                                             </div>
-                                                            <span className="file-dropzone-hint">
-                                                                PNG, JPG or WEBP (Max 10 MB)
-                                                            </span>
-                                                        </div>
-                                                    ) : (
-                                                        <div className="file-preview-card">
-                                                            <img src={previews.payment.url} alt="Payment Screenshot Preview" className="preview-thumb" />
-                                                            <div className="preview-meta">
-                                                                <div className="preview-name">{previews.payment.name}</div>
-                                                                <div className="preview-size">{previews.payment.size} &bull; Ready</div>
+
+                                                            <div className="field">
+                                                                <label>
+                                                                    <svg className="field-icon" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><rect x="3" y="3" width="18" height="18" rx="2"></rect><line x1="9" y1="3" x2="9" y2="21"></line></svg>
+                                                                    Section <span className="req-star">*</span>
+                                                                </label>
+                                                                <select
+                                                                    name="section"
+                                                                    value={formData.section}
+                                                                    onChange={handleChange}
+                                                                    required
+                                                                >
+                                                                    <option value="">Select Section</option>
+                                                                    {SECTION_OPTIONS.map((sec) => (
+                                                                        <option key={sec} value={sec}>
+                                                                            Section {sec}
+                                                                        </option>
+                                                                    ))}
+                                                                </select>
                                                             </div>
-                                                            <button type="button" className="preview-remove-btn" onClick={removePaymentScreenshot}>
-                                                                Remove
-                                                            </button>
                                                         </div>
-                                                    )}
-                                                </div>
 
-                                                {/* UTR ID INPUT */}
-                                                <div className="field" style={{ marginTop: "18px" }}>
-                                                    <label>
-                                                        <svg className="field-icon" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><rect x="1" y="4" width="22" height="16" rx="2"></rect><line x1="1" y1="10" x2="23" y2="10"></line></svg>
-                                                        Unique Transaction Reference (UTR) ID <span className="req-star">*</span>
-                                                    </label>
-                                                    <input
-                                                        type="text"
-                                                        name="utrId"
-                                                        value={formData.utrId}
-                                                        onChange={handleChange}
-                                                        placeholder="12-digit numeric UTR ID (e.g. 523412345678)"
-                                                        maxLength={12}
-                                                        pattern="[0-9]{12}"
-                                                        inputMode="numeric"
-                                                        required
-                                                    />
-                                                    <span className="field-helper-text">
-                                                        ℹ️ Enter the exactly 12-digit purely numeric UTR / UPI Ref ID from your payment confirmation.
-                                                    </span>
-                                                </div>
-                                            </>
-                                        )}
-
-                                        {/* DECLARATION CHECKBOX */}
-                                        <div className="declaration-container">
-                                            <label className="declaration-label">
-                                                <input
-                                                    type="checkbox"
-                                                    name="declarationConfirmed"
-                                                    checked={formData.declarationConfirmed}
-                                                    onChange={handleChange}
-                                                    required
-                                                />
-                                                <span>
-                                                    {isOfflineDesk
-                                                        ? (formData.isAcmMember ? "I confirm that the student is an active ACM Member and details are authentic." : "I confirm that cash payment of ₹30 has been collected at the registration desk and student details are authentic.")
-                                                        : formData.isAcmMember
-                                                        ? "I confirm that I am an active ACM Member and the details provided are genuine."
-                                                        : "I confirm that the details provided and ₹30 payment screenshot are genuine and authentic."}
-                                                </span>
-                                            </label>
-                                        </div>
-
-                                        {/* ERROR BANNER */}
-                                        {error && (
-                                            <div className="error-message" style={{ margin: "16px 0 8px" }}>
-                                                {error}
-                                            </div>
-                                        )}
-
-                                        {/* STEP 3 ACTION BUTTONS */}
-                                        <div className="step-nav-row" style={{ marginTop: "24px" }}>
-                                            <button
-                                                type="button"
-                                                className="btn-nav-back"
-                                                onClick={() => {
-                                                    setError("");
-                                                    setCurrentStep(2);
-                                                    scrollToForm();
-                                                }}
-                                                disabled={loading}
-                                            >
-                                                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5"><polyline points="15 18 9 12 15 6"></polyline></svg>
-                                                Back to Details
-                                            </button>
-
-                                            <button
-                                                type="submit"
-                                                className="btn-nav-next btn-nav-submit"
-                                                disabled={loading || !formData.declarationConfirmed}
-                                            >
-                                                {loading ? (
-                                                    <span className="btn-spinner-content">
-                                                        <span className="btn-spinner" />
-                                                        {formData.isAcmMember ? "Completing Registration..." : "Verifying UTR & Registering..."}
-                                                    </span>
-                                                ) : (
-                                                    <>
-                                                        {isOfflineDesk ? (formData.isAcmMember ? "Register & Issue Free Pass" : "Register & Issue Cash Pass") : formData.isAcmMember ? "Complete Free Registration" : "Submit Registration"}
-                                                        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5"><polyline points="9 18 15 12 9 6"></polyline></svg>
+                                                        <div className="field">
+                                                            <label>
+                                                                <svg className="field-icon" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><path d="M22 10v6M2 10l10-5 10 5-10 5z"></path><path d="M6 12v5c3 3 9 3 12 0v-5"></path></svg>
+                                                                Branch <span className="req-star">*</span>
+                                                            </label>
+                                                            <select
+                                                                name="branch"
+                                                                value={formData.branch}
+                                                                onChange={handleChange}
+                                                                required
+                                                            >
+                                                                <option value="">Select Branch</option>
+                                                                {BRANCH_OPTIONS.map((branch) => (
+                                                                    <option key={branch} value={branch}>
+                                                                        {branch}
+                                                                    </option>
+                                                                ))}
+                                                            </select>
+                                                        </div>
                                                     </>
                                                 )}
-                                            </button>
-                                        </div>
-                                    </form>
-                                )}
-                            </>
-                        )}
-                    </div>
-                </section>
+                                                {/* ERROR NOTIFICATION */}
+                                                {error && (
+                                                    <div className="error-message" style={{ margin: "16px 0 8px" }}>
+                                                        {error}
+                                                    </div>
+                                                )}
 
-                {/* EVENT GUIDE & SCHEDULE DETAILS */}
-                <section className="event-guide-section" id="event-guide">
-                    <div className="event-guide-card">
-                        <div className="event-guide-header">
-                            <span className="event-guide-badge">Event Guide</span>
-                            <h2 className="event-guide-title">EvolveX Schedule &amp; Sessions</h2>
-                            <p className="event-guide-subtitle">
-                                23-12-2026 &bull; 9:00 AM – 4:30 PM &bull; CSE Mini Auditorium &bull; 1st Year Students
-                            </p>
-                        </div>
-                        {renderEventGuideBody()}
-                    </div>
-                </section>
+                                                {/* STEP 2 ACTION BUTTONS */}
+                                                <div className="step-nav-row" style={{ marginTop: "24px" }}>
+                                                    <button
+                                                        type="button"
+                                                        className="btn-nav-back"
+                                                        onClick={() => {
+                                                            setError("");
+                                                            setCurrentStep(1);
+                                                            scrollToForm();
+                                                        }}
+                                                    >
+                                                        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5"><polyline points="15 18 9 12 15 6"></polyline></svg>
+                                                        Back to Membership
+                                                    </button>
+
+                                                    <button
+                                                        type="button"
+                                                        className="btn-nav-next"
+                                                        onClick={handleNextFromPhase2}
+                                                    >
+                                                        {isOfflineDesk ? "Continue to Offline Desk" : formData.isAcmMember ? "Continue to Confirmation (Free)" : `Continue to Payment (₹${paymentConfig.nonAcmFee ?? 30})`}
+                                                        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5"><polyline points="9 18 15 12 9 6"></polyline></svg>
+                                                    </button>
+                                                </div>
+                                            </div>
+                                        )}
+
+                                        {/* ========================================================
+                                    PHASE 3: PAYMENT, SCREENSHOT & UTR ID SUBMISSION
+                                ======================================================== */}
+                                        {currentStep === 3 && (
+                                            <form onSubmit={handleSubmit} noValidate className="step-pane">
+                                                <div className="step-header-box">
+                                                    <span className="step-header-tag">Phase 03 of 03</span>
+                                                    <h3 className="step-header-title">
+                                                        {isOfflineDesk ? "Admin Offline Desk Confirmation" : formData.isAcmMember ? "Free Registration Confirmation" : "Registration Payment & Confirmation"}
+                                                    </h3>
+                                                    <p className="step-header-desc">
+                                                        {isOfflineDesk
+                                                            ? (formData.isAcmMember ? "Verify ACM member details and issue free attendance pass." : "Verify cash receipt and issue attendance pass.")
+                                                            : formData.isAcmMember
+                                                                ? "Verified ACM members attend EvolveX for FREE — no payment required!"
+                                                                : `Scan the UPI QR to pay ₹${paymentConfig.nonAcmFee ?? 30}, upload payment proof, and receive your attendance pass.`}
+                                                    </p>
+                                                </div>
+
+                                                {isOfflineDesk && (
+                                                    <div style={{
+                                                        background: "#eff6ff",
+                                                        border: "1.5px solid #bfdbfe",
+                                                        borderRadius: "14px",
+                                                        padding: "14px 18px",
+                                                        marginBottom: "20px",
+                                                        textAlign: "center"
+                                                    }}>
+                                                        <div style={{ fontSize: "14px", fontWeight: "800", color: "#1e40af" }}>
+                                                            {formData.isAcmMember ? "Offline Desk • Free ACM Entry" : "Offline Desk • Cash Collection"}
+                                                        </div>
+                                                        <div style={{ fontSize: "13px", color: "#475569", marginTop: "4px" }}>
+                                                            {formData.isAcmMember
+                                                                ? <>Issuing pass for <strong>{formData.name}</strong> ({formData.registrationNumber}) &bull; <strong style={{ color: "#16a34a" }}>FREE (₹0 — ACM Member)</strong></>
+                                                                : <>Collecting for <strong>{formData.name}</strong> ({formData.registrationNumber}) &bull; ₹{paymentConfig.nonAcmFee ?? 30} Cash</>}
+                                                        </div>
+                                                    </div>
+                                                )}
+
+                                                {/* FREE REGISTRATION CARD FOR VERIFIED ACM MEMBERS */}
+                                                {!isOfflineDesk && formData.isAcmMember && (
+                                                    <div style={{
+                                                        background: "linear-gradient(135deg, #f0fdf4 0%, #dcfce7 100%)",
+                                                        border: "1.5px solid #86efac",
+                                                        borderRadius: "16px",
+                                                        padding: "24px 20px",
+                                                        marginBottom: "20px",
+                                                        textAlign: "center"
+                                                    }}>
+                                                        <div style={{
+                                                            display: "inline-flex",
+                                                            alignItems: "center",
+                                                            gap: "6px",
+                                                            background: "#16a34a",
+                                                            color: "#ffffff",
+                                                            fontSize: "12px",
+                                                            fontWeight: "800",
+                                                            textTransform: "uppercase",
+                                                            letterSpacing: "1px",
+                                                            padding: "5px 14px",
+                                                            borderRadius: "9999px",
+                                                            marginBottom: "12px"
+                                                        }}>
+                                                            <CheckCircle2 size={14} /> Free Entry — ₹0
+                                                        </div>
+                                                        <h4 style={{ fontSize: "18px", fontWeight: "800", color: "#14532d", margin: "0 0 6px" }}>
+                                                            No Payment Required for ACM Members!
+                                                        </h4>
+                                                        <p style={{ fontSize: "13.5px", color: "#166534", margin: 0, lineHeight: "1.55" }}>
+                                                            As a verified ACM Chapter Member, <strong>{formData.name}</strong> ({formData.registrationNumber}) can register for <strong>EvolveX</strong> completely free. Confirm the declaration below to generate your Attendance QR Pass.
+                                                        </p>
+                                                    </div>
+                                                )}
+
+                                                {/* ONLINE FLOW (NON-ACM ₹30): QR CODE & PAYMENT UPLOADER */}
+                                                {!isOfflineDesk && !formData.isAcmMember && (
+                                                    <>
+                                                        {/* PAYMENT QR CARD */}
+                                                        <div className="payment-qr-card">
+                                                            <h4>Scan &amp; Pay via UPI</h4>
+                                                            <p className="payment-subtext">
+                                                                Google Pay &bull; PhonePe &bull; Paytm &bull; BHIM
+                                                            </p>
+
+                                                            <div className="upi-badge-row">
+                                                                <span className="upi-qr-badge">Pay ₹{paymentConfig.nonAcmFee ?? 30} via UPI</span>
+                                                            </div>
+
+                                                            <div className="upi-qr-display-box">
+                                                                {paymentConfig.qrNonAcmUrl ? (
+                                                                    <img
+                                                                        src={paymentConfig.qrNonAcmUrl}
+                                                                        alt="UPI Payment QR Code"
+                                                                        className="upi-qr-img"
+                                                                        style={{ objectFit: "contain", borderRadius: "12px" }}
+                                                                    />
+                                                                ) : upiQrDataUrl ? (
+                                                                    <img src={upiQrDataUrl} alt="UPI QR Code" className="upi-qr-img" />
+                                                                ) : (
+                                                                    <div className="upi-qr-placeholder">Generating UPI QR...</div>
+                                                                )}
+
+                                                            </div>
+
+                                                            <p className="upi-note">
+                                                                Scan &amp; pay <strong>₹{paymentConfig.nonAcmFee ?? 30}</strong> via any UPI app, copy the 12-digit UTR ID, and upload screenshot below.
+                                                            </p>
+                                                        </div>
+
+                                                        {/* PAYMENT SCREENSHOT UPLOADER */}
+                                                        <div className="file-upload-block">
+                                                            <label>
+                                                                <span>
+                                                                    Payment Transaction Screenshot <span className="req-star">*</span>
+                                                                </span>
+                                                                <span className="file-size-badge">Max 10 MB</span>
+                                                            </label>
+
+                                                            <input
+                                                                type="file"
+                                                                accept="image/png, image/jpeg, image/jpg, image/webp"
+                                                                ref={paymentFileInputRef}
+                                                                style={{ display: "none" }}
+                                                                onChange={handlePaymentScreenshotChange}
+                                                            />
+
+                                                            {!previews.payment ? (
+                                                                <div
+                                                                    className="file-dropzone"
+                                                                    onClick={() => paymentFileInputRef.current?.click()}
+                                                                >
+                                                                    <svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><rect x="3" y="3" width="18" height="18" rx="2"></rect><circle cx="8.5" cy="8.5" r="1.5"></circle><polyline points="21 15 16 10 5 21"></polyline></svg>
+                                                                    <div className="file-dropzone-prompt">
+                                                                        <strong>Tap to upload</strong> PhonePe / UPI screenshot
+                                                                    </div>
+                                                                    <span className="file-dropzone-hint">
+                                                                        PNG, JPG or WEBP (Max 10 MB)
+                                                                    </span>
+                                                                </div>
+                                                            ) : (
+                                                                <div className="file-preview-card">
+                                                                    <img src={previews.payment.url} alt="Payment Screenshot Preview" className="preview-thumb" />
+                                                                    <div className="preview-meta">
+                                                                        <div className="preview-name">{previews.payment.name}</div>
+                                                                        <div className="preview-size">{previews.payment.size} &bull; Ready</div>
+                                                                    </div>
+                                                                    <button type="button" className="preview-remove-btn" onClick={removePaymentScreenshot}>
+                                                                        Remove
+                                                                    </button>
+                                                                </div>
+                                                            )}
+                                                        </div>
+
+                                                        {/* UTR ID INPUT */}
+                                                        <div className="field" style={{ marginTop: "18px" }}>
+                                                            <label>
+                                                                <svg className="field-icon" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><rect x="1" y="4" width="22" height="16" rx="2"></rect><line x1="1" y1="10" x2="23" y2="10"></line></svg>
+                                                                Unique Transaction Reference (UTR) ID <span className="req-star">*</span>
+                                                            </label>
+                                                            <input
+                                                                type="text"
+                                                                name="utrId"
+                                                                value={formData.utrId}
+                                                                onChange={handleChange}
+                                                                placeholder="12-digit numeric UTR ID (e.g. 523412345678)"
+                                                                maxLength={12}
+                                                                pattern="[0-9]{12}"
+                                                                inputMode="numeric"
+                                                                required
+                                                            />
+                                                            <span className="field-helper-text">
+                                                                ℹ️ Enter the exactly 12-digit purely numeric UTR / UPI Ref ID from your payment confirmation.
+                                                            </span>
+                                                        </div>
+                                                    </>
+                                                )}
+
+                                                {/* DECLARATION CHECKBOX */}
+                                                <div className="declaration-container">
+                                                    <label className="declaration-label">
+                                                        <input
+                                                            type="checkbox"
+                                                            name="declarationConfirmed"
+                                                            checked={formData.declarationConfirmed}
+                                                            onChange={handleChange}
+                                                            required
+                                                        />
+                                                        <span>
+                                                            {isOfflineDesk
+                                                                ? (formData.isAcmMember ? "I confirm that the student is an active ACM Member and details are authentic." : "I confirm that cash payment of ₹30 has been collected at the registration desk and student details are authentic.")
+                                                                : formData.isAcmMember
+                                                                    ? "I confirm that I am an active ACM Member and the details provided are genuine."
+                                                                    : "I confirm that the details provided and ₹30 payment screenshot are genuine and authentic."}
+                                                        </span>
+                                                    </label>
+                                                </div>
+
+                                                {/* ERROR BANNER */}
+                                                {error && (
+                                                    <div className="error-message" style={{ margin: "16px 0 8px" }}>
+                                                        {error}
+                                                    </div>
+                                                )}
+
+                                                {/* STEP 3 ACTION BUTTONS */}
+                                                <div className="step-nav-row" style={{ marginTop: "24px" }}>
+                                                    <button
+                                                        type="button"
+                                                        className="btn-nav-back"
+                                                        onClick={() => {
+                                                            setError("");
+                                                            setCurrentStep(2);
+                                                            scrollToForm();
+                                                        }}
+                                                        disabled={loading}
+                                                    >
+                                                        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5"><polyline points="15 18 9 12 15 6"></polyline></svg>
+                                                        Back to Details
+                                                    </button>
+
+                                                    <button
+                                                        type="submit"
+                                                        className="btn-nav-next btn-nav-submit"
+                                                        disabled={loading || !formData.declarationConfirmed}
+                                                    >
+                                                        {loading ? (
+                                                            <span className="btn-spinner-content">
+                                                                <span className="btn-spinner" />
+                                                                {formData.isAcmMember ? "Completing Registration..." : "Verifying UTR & Registering..."}
+                                                            </span>
+                                                        ) : (
+                                                            <>
+                                                                {isOfflineDesk ? (formData.isAcmMember ? "Register & Issue Free Pass" : "Register & Issue Cash Pass") : formData.isAcmMember ? "Complete Free Registration" : "Submit Registration"}
+                                                                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5"><polyline points="9 18 15 12 9 6"></polyline></svg>
+                                                            </>
+                                                        )}
+                                                    </button>
+                                                </div>
+                                            </form>
+                                        )}
+                                    </>
+                                )}
+                            </div>
+                        </section>
+
+                        {/* EVENT GUIDE & SCHEDULE DETAILS */}
+                        <section className="event-guide-section" id="event-guide">
+                            <div className="event-guide-card">
+                                <div className="event-guide-header">
+                                    <span className="event-guide-badge">Event Guide</span>
+                                    <h2 className="event-guide-title">EvolveX Schedule &amp; Sessions</h2>
+                                    <p className="event-guide-subtitle">
+                                        23-12-2026 &bull; 9:00 AM – 4:30 PM &bull; CSE Mini Auditorium &bull; 1st Year Students
+                                    </p>
+                                </div>
+                                {renderEventGuideBody()}
+                            </div>
+                        </section>
+                    </>
+                )}
             </main>
 
             {/* SECRET OFFLINE DESK PASSCODE MODAL */}
@@ -2454,6 +2583,98 @@ export default function App() {
                                 </button>
                             </div>
                         </form>
+                    </div>
+                </div>
+            )}
+
+            {/* SECRET PORTAL CLOSE / REOPEN CONTROL MODAL */}
+            {showPortalControlModal && (
+                <div className="offline-modal-backdrop" onClick={() => setShowPortalControlModal(false)}>
+                    <div className="offline-modal-card" onClick={(e) => e.stopPropagation()}>
+                        <div className="offline-modal-icon" style={{ color: paymentConfig.registrationsClosed ? "#16a34a" : "#ef4444" }}>
+                            <Lock size={30} />
+                        </div>
+                        <h3>Registration Portal Control</h3>
+
+                        {!portalUnlockedPasscode ? (
+                            <>
+                                <p>Enter secret passcode to access registration toggle.</p>
+                                <form onSubmit={handleUnlockPortalControl}>
+                                    <input
+                                        type="password"
+                                        value={portalPasscodeInput}
+                                        onChange={(e) => {
+                                            setPortalPasscodeInput(e.target.value);
+                                            if (portalControlError) setPortalControlError("");
+                                        }}
+                                        placeholder="Enter passcode"
+                                        className="offline-passcode-input"
+                                        autoFocus
+                                    />
+                                    {portalControlError && (
+                                        <div className="error-message" style={{ margin: "10px 0" }}>
+                                            {portalControlError}
+                                        </div>
+                                    )}
+                                    <div className="offline-modal-actions">
+                                        <button
+                                            type="button"
+                                            className="btn-cancel"
+                                            onClick={() => setShowPortalControlModal(false)}
+                                        >
+                                            Cancel
+                                        </button>
+                                        <button type="submit" className="btn-confirm">
+                                            Unlock
+                                        </button>
+                                    </div>
+                                </form>
+                            </>
+                        ) : (
+                            <>
+                                <p>
+                                    Total Registered: <strong>{paymentConfig.totalRegistrations ?? 0}</strong><br />
+                                    Website Status:{" "}
+                                    <strong style={{ color: paymentConfig.registrationsClosed ? "#dc2626" : "#16a34a" }}>
+                                        {paymentConfig.registrationsClosed ? "CLOSED (Registrations Stopped)" : "LIVE (Registrations Open)"}
+                                    </strong>
+                                </p>
+
+                                {portalControlError && (
+                                    <div className="error-message" style={{ margin: "10px 0" }}>
+                                        {portalControlError}
+                                    </div>
+                                )}
+
+                                <div className="offline-modal-actions" style={{ marginTop: "18px" }}>
+                                    <button
+                                        type="button"
+                                        className="btn-cancel"
+                                        onClick={() => setShowPortalControlModal(false)}
+                                        disabled={portalControlLoading}
+                                    >
+                                        Close Window
+                                    </button>
+                                    <button
+                                        type="button"
+                                        className="btn-confirm"
+                                        onClick={handleToggleRegistrationStatus}
+                                        disabled={portalControlLoading}
+                                        style={{
+                                            background: paymentConfig.registrationsClosed
+                                                ? "linear-gradient(135deg, #16a34a 0%, #15803d 100%)"
+                                                : "linear-gradient(135deg, #dc2626 0%, #b91c1c 100%)",
+                                        }}
+                                    >
+                                        {portalControlLoading
+                                            ? "Updating..."
+                                            : paymentConfig.registrationsClosed
+                                            ? "Disable Close Mode (Go Live)"
+                                            : "Enable Close Mode (Stop Registrations)"}
+                                    </button>
+                                </div>
+                            </>
+                        )}
                     </div>
                 </div>
             )}

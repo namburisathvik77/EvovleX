@@ -1,5 +1,10 @@
-import { registerUser } from "../services/registrationService.js";
+import {
+    registerUser,
+    getPortalManualClosedState,
+    setPortalManualClosedState,
+} from "../services/registrationService.js";
 import { getAcmMembersCollection, normalizeAcmBranch, normalizeAcmId } from "../config/acmDb.js";
+import Registration from "../models/Registration.js";
 
 /**
  * Check if an ACM ID (e.g. 26ACMXXX) AND its registered Gmail match in ACE_REG.registrations
@@ -119,19 +124,61 @@ export const register = async (req, res, next) => {
 };
 
 /**
- * Return dynamic payment configuration (Cloudinary QR URL for Non-ACM ₹30, Free for ACM Members, UPI ID, Payee Name)
- * Allows hot-swapping Cloudinary QR URLs via Render/backend environment variables anytime.
+ * Return dynamic payment configuration & manual registration closed status
  */
-export const getPaymentConfig = (req, res) => {
-    return res.json({
-        success: true,
-        qrAcmUrl: "",
-        qrNonAcmUrl: (process.env.PAYMENT_QR_NON_ACM_30_URL || process.env.PAYMENT_QR_30_URL || "").trim(),
-        upiId: (process.env.PAYMENT_UPI_ID || "srkr.acm@upi").trim(),
-        payeeName: (process.env.PAYMENT_PAYEE_NAME || "SRKR ACM Student Chapter").trim(),
-        acmFee: 0,
-        nonAcmFee: 30,
-    });
+export const getPaymentConfig = async (req, res, next) => {
+    try {
+        const envClosed = String(process.env.REGISTRATIONS_OPEN || "true").trim().toLowerCase() === "false";
+        const dbManualClosed = await getPortalManualClosedState();
+        const totalRegistrations = await Registration.countDocuments();
+        const registrationsClosed = envClosed || dbManualClosed === true;
+
+        return res.json({
+            success: true,
+            qrAcmUrl: "",
+            qrNonAcmUrl: (process.env.PAYMENT_QR_NON_ACM_30_URL || process.env.PAYMENT_QR_30_URL || "").trim(),
+            upiId: (process.env.PAYMENT_UPI_ID || "srkr.acm@upi").trim(),
+            payeeName: (process.env.PAYMENT_PAYEE_NAME || "SRKR ACM Student Chapter").trim(),
+            acmFee: 0,
+            nonAcmFee: 30,
+            registrationsClosed,
+            totalRegistrations,
+        });
+    } catch (error) {
+        next(error);
+    }
+};
+
+/**
+ * Secret coordinator endpoint to manually close or reopen registrations globally.
+ * Protected by PORTAL_CONTROL_PASSCODE (defaults to 010807).
+ */
+export const toggleRegistrationStatus = async (req, res, next) => {
+    try {
+        const { passcode, closed } = req.body || {};
+        const expectedPasscode = (process.env.PORTAL_CONTROL_PASSCODE || "010807").trim();
+
+        if (!passcode || String(passcode).trim() !== expectedPasscode) {
+            return res.status(403).json({
+                success: false,
+                message: "Invalid passcode.",
+            });
+        }
+
+        const updatedClosed = await setPortalManualClosedState(Boolean(closed));
+        const totalRegistrations = await Registration.countDocuments();
+
+        return res.json({
+            success: true,
+            registrationsClosed: updatedClosed,
+            totalRegistrations,
+            message: updatedClosed
+                ? "Registrations are now CLOSED for everyone."
+                : "Registrations are now OPEN for everyone.",
+        });
+    } catch (error) {
+        next(error);
+    }
 };
 
 

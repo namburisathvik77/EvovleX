@@ -92,8 +92,25 @@ export const fetchPaymentConfig = async () => {
             payeeName: "SRKR ACM Student Chapter",
             acmFee: 0,
             nonAcmFee: 30,
+            registrationsClosed: false,
+            totalRegistrations: 0,
+            maxRegistrations: 215,
         };
     }
+};
+
+/**
+ * Secret coordinator toggle to close or reopen registrations globally (passcode protected)
+ */
+export const toggleRegistrationStatus = async (passcode, closed) => {
+    API.defaults.baseURL = getBaseUrl();
+    const base = (API.defaults.baseURL || "").replace(/\/+$/, "");
+    const endpoint = base.endsWith("/api")
+        ? "/registrations/toggle-status"
+        : "/api/registrations/toggle-status";
+
+    const response = await API.post(endpoint, { passcode, closed });
+    return response.data;
 };
 
 
