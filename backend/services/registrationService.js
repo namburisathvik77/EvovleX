@@ -1,6 +1,7 @@
 import crypto from "crypto";
 import mongoose from "mongoose";
 import Registration from "../models/Registration.js";
+import CheckIn from "../models/CheckIn.js";
 import { sendRegistrationEmailWithRetry } from "./emailService.js";
 import { uploadPaymentScreenshotToCloudinary } from "./cloudinaryService.js";
 import { getAcmMembersCollection, normalizeAcmBranch, normalizeAcmId } from "../config/acmDb.js";
@@ -240,20 +241,21 @@ export const registerUser = async (data) => {
                     method: "qr",
                 }));
 
-                await db.collection("checkins").updateOne(
+                const checkInParticipantId = isAcmMember && acmId ? acmId : email;
+                const checkInAceId = isAcmMember && acmId ? acmId : null;
+                const checkInMemberType = isAcmMember ? "ace" : "non-ace";
+
+                await CheckIn.updateOne(
                     {
                         eventId: activeEvent._id,
-                        $or: [
-                            { participantId: registrationNumber },
-                            { email },
-                        ],
+                        participantId: checkInParticipantId,
                     },
                     {
                         $setOnInsert: {
                             eventId: activeEvent._id,
-                            participantId: registrationNumber,
-                            acmId: null, // STRICT RULE: Never store or expose acmId
-                            memberType: isAcmMember ? "acm" : "non-acm",
+                            participantId: checkInParticipantId,
+                            aceId: checkInAceId,
+                            memberType: checkInMemberType,
                             name,
                             email,
                             qrToken,
@@ -262,7 +264,6 @@ export const registerUser = async (data) => {
                             attendedSessions: 0,
                             attendancePercentage: 0,
                             eligible: false,
-                            createdAt: new Date(),
                         },
                         $set: {
                             updatedAt: new Date(),

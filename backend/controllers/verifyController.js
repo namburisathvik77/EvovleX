@@ -1,5 +1,6 @@
 import mongoose from "mongoose";
 import Registration from "../models/Registration.js";
+import CheckIn from "../models/CheckIn.js";
 
 const renderPage = ({ valid, participant, query }) => `
 <!DOCTYPE html>
@@ -263,27 +264,29 @@ export const markAttendance = async (req, res) => {
         participant.attendanceMarkedBy = scannedBy;
         await participant.save();
 
-        // Also update 'checkins' collection in MongoDB for sync
+        // Also update 'checkins' collection in MongoDB using CheckIn schema
         try {
-            const db = mongoose.connection.db;
-            if (db) {
-                await db.collection("checkins").updateOne(
-                    {
-                        $or: [
-                            { qrToken: participant.qrToken },
-                            { participantId: participant.registrationNumber },
-                        ],
-                    },
-                    {
-                        $set: {
-                            "sessions.0.checkedIn": true,
-                            "sessions.0.checkedInAt": new Date(),
-                            attendedSessions: 1,
-                            attendancePercentage: 50,
-                            updatedAt: new Date(),
-                        },
-                    }
-                );
+            const checkInDoc = await CheckIn.findOne({
+                $or: [
+                    { qrToken: participant.qrToken },
+                    ...(participant.acmId ? [{ participantId: participant.acmId }, { aceId: participant.acmId }] : []),
+                    { participantId: participant.email },
+                    { email: participant.email },
+                ],
+            });
+            if (checkInDoc) {
+                if (checkInDoc.sessions.length > 0) {
+                    const targetIdx = checkInDoc.sessions.findIndex((s) => !s.checkedIn);
+                    const idx = targetIdx >= 0 ? targetIdx : 0;
+                    checkInDoc.sessions[idx].checkedIn = true;
+                    checkInDoc.sessions[idx].checkedInAt = new Date();
+                    checkInDoc.sessions[idx].method = "qr";
+                }
+                const total = checkInDoc.totalSessions || checkInDoc.sessions.length || 1;
+                const attended = checkInDoc.sessions.filter((s) => s.checkedIn).length || 1;
+                checkInDoc.attendedSessions = attended;
+                checkInDoc.attendancePercentage = Math.round((attended / total) * 100);
+                await checkInDoc.save();
             }
         } catch (syncErr) {
             console.warn("Checkins attendance sync notice:", syncErr.message);
